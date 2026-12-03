@@ -21,6 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String ANCHOR_TAG = "aetherium_holomedia_anchor";
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
+    public static final String TRANSITION_CHANNEL = "aetherium:holomedia_transition";
     private MediaLibrary mediaLibrary;
     public MediaLibrary mediaLibrary() { return mediaLibrary; }
 
@@ -40,6 +41,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(executor, this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
         Bukkit.getScheduler().runTask(this, this::restoreLoadedAnchors);
         var displays = getConfig().getConfigurationSection("displays");
         int count = displays == null ? 0 : displays.getKeys(false).size();
@@ -49,6 +51,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSITION_CHANNEL);
     }
 
     public void reloadSettings() { reloadConfig(); restoreLoadedAnchors(); syncAllPlayers(); }
@@ -66,6 +69,26 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     public void syncAllPlayers() {
         for (Player player : Bukkit.getOnlinePlayers()) sendSnapshot(player);
+    }
+
+    /** Broadcasts a short server-authored transition caption to Fabric clients. */
+    public void broadcastTransition(String message) {
+        String safe = message == null ? "ATRAVESANDO EL VELO" : message.strip();
+        if (safe.isEmpty()) safe = "ATRAVESANDO EL VELO";
+        if (safe.length() > 120) safe = safe.substring(0, 120);
+        byte[] body = safe.getBytes(StandardCharsets.UTF_8);
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            writeVarInt(out, body.length);
+            out.write(body);
+            byte[] payload = bytes.toByteArray();
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                player.sendPluginMessage(this, TRANSITION_CHANNEL, payload);
+            }
+        } catch (IOException ex) {
+            getLogger().warning("Could not broadcast HoloMedia transition: " + ex.getMessage());
+        }
     }
 
     public void sendSnapshot(Player player) {
