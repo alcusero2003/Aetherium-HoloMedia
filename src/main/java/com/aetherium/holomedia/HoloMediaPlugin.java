@@ -22,6 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String ANCHOR_TAG = "aetherium_holomedia_anchor";
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
+    public static final String TRANSFER_CHANNEL = "aetherium:holomedia_transfer";
     public static final String TRANSITION_CHANNEL = "aetherium:holomedia_transition";
     private MediaLibrary mediaLibrary;
     private MediaTransferService mediaTransferService;
@@ -44,7 +45,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(executor, this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
-        getServer().getMessenger().registerIncomingPluginChannel(this, SYNC_CHANNEL, mediaTransferService);
+        getServer().getMessenger().registerIncomingPluginChannel(this, TRANSFER_CHANNEL, mediaTransferService);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
         getConfig().addDefault("transitions.enabled", true);
         getConfig().addDefault("transitions.teleports", true);
@@ -60,7 +62,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        getServer().getMessenger().unregisterIncomingPluginChannel(this, SYNC_CHANNEL, mediaTransferService);
+        getServer().getMessenger().unregisterIncomingPluginChannel(this, TRANSFER_CHANNEL, mediaTransferService);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSITION_CHANNEL);
         if (mediaTransferService != null) mediaTransferService.close();
