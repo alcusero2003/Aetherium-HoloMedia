@@ -5,6 +5,8 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,6 +17,9 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +29,9 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
     public static final String TRANSFER_CHANNEL = "aetherium:holomedia_transfer";
     public static final String TRANSITION_CHANNEL = "aetherium:holomedia_transition";
+    public static final String AUDIO_CHANNEL = "aetherium:holomedia_audio";
+    private record ActiveDisc(String eventId, String assetId, String world, double x, double y, double z, long startedAt) {}
+    private final Map<String, ActiveDisc> activeDiscs = new ConcurrentHashMap<>();
     private MediaLibrary mediaLibrary;
     private MediaTransferService mediaTransferService;
     public MediaLibrary mediaLibrary() { return mediaLibrary; }
@@ -48,6 +56,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getMessenger().registerIncomingPluginChannel(this, TRANSFER_CHANNEL, mediaTransferService);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, AUDIO_CHANNEL);
         getConfig().addDefault("transitions.enabled", true);
         getConfig().addDefault("transitions.teleports", true);
         getConfig().addDefault("transitions.world-change", true);
@@ -66,6 +75,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, AUDIO_CHANNEL);
         if (mediaTransferService != null) mediaTransferService.close();
     }
 
@@ -83,6 +93,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (!player.isOnline()) return;
             sendSnapshot(player);
+            activeDiscs.values().forEach(this::sendAudioStart);
             if (getConfig().getBoolean("transitions.enabled", true)
                     && getConfig().getBoolean("transitions.join", true)) {
                 sendTransition(player, "BIENVENIDO A AETHERIUM");
@@ -92,6 +103,63 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     public void syncAllPlayers() {
         for (Player player : Bukkit.getOnlinePlayers()) sendSnapshot(player);
+    }
+
+    @EventHandler
+    public void onOfficialDiscUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+        var item = event.getItem();
+        String assetId = mediaLibrary.getOfficialAssetId(item);
+        String serial = mediaLibrary.getOfficialSerial(item);
+        if (assetId == null || serial == null) return;
+        MediaLibrary.Asset asset = mediaLibrary.get(assetId);
+        if (asset == null || !"audio".equals(asset.type())) return;
+
+        ActiveDisc active = activeDiscs.remove(serial);
+        if (active != null) {
+            sendAudioStop(active.eventId());
+            event.getPlayer().sendMessage(org.bukkit.ChatColor.GRAY + "[AETHERIUM] Disco detenido.");
+            return;
+        }
+
+        var location = event.getPlayer().getLocation();
+        ActiveDisc created = new ActiveDisc(serial, assetId, location.getWorld().getKey().toString(),
+                location.getX(), location.getY(), location.getZ(), System.currentTimeMillis());
+        activeDiscs.put(serial, created);
+        sendAudioStart(created);
+        event.getPlayer().sendMessage(org.bukkit.ChatColor.LIGHT_PURPLE + "[AETHERIUM] " + asset.title() + " está sonando cerca de ti.");
+    }
+
+    private void sendAudioStart(ActiveDisc audio) {
+        String json = """
+                {"action":"start","eventId":"%s","assetId":"%s","world":"%s","x":%s,"y":%s,"z":%s,"startedAt":%s}
+                """.formatted(escapeJson(audio.eventId()), escapeJson(audio.assetId()), escapeJson(audio.world()),
+                audio.x(), audio.y(), audio.z(), audio.startedAt());
+        sendAudioPacket(json);
+    }
+
+    private void sendAudioStop(String eventId) {
+        String json = """
+                {"action":"stop","eventId":"%s"}
+                """.formatted(escapeJson(eventId));
+        sendAudioPacket(json);
+    }
+
+    private void sendAudioPacket(String json) {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        if (body.length > 8192) return;
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            writeVarInt(out, body.length);
+            out.write(body);
+            byte[] packet = bytes.toByteArray();
+            for (Player player : Bukkit.getOnlinePlayers()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+        } catch (IOException ex) {
+            getLogger().warning("Could not send HoloMedia audio event: " + ex.getMessage());
+        }
     }
 
     /** Sends a transition caption only to the player who is travelling. */
