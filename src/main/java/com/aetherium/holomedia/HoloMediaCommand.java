@@ -44,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off>|join <on|off> | library list | library add <id> <tipo> <archivo> | library url <id> <https-url> | setasset <pantalla> <asset> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off>|join <on|off> | library list | library add <id> <tipo> <archivo> | library url <id> <https-url> | setasset <pantalla> <asset> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio|external> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -152,7 +152,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 info(sender, "Pantalla registrada. Puedes configurarla desde /hm panel o con /hm wizard edit.");
             }
             case "set" -> {
-                if (args.length != 4) { info(sender, "Uso: /hm set <id> <image|video|youtube|audio> <https-url>"); return true; }
+                if (args.length != 4) { info(sender, "Uso: /hm set <id> <image|video|youtube|audio|external> <https-url>"); return true; }
                 String id = args[1].toLowerCase(Locale.ROOT), type = args[2].toLowerCase(Locale.ROOT), path = "displays." + id;
                 if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return true; }
                 if (!validType(type) || !validSource(type, args[3])) { info(sender, "Tipo o URL no válido. Usa una URL HTTPS directa; YouTube debe pertenecer a youtube.com o youtu.be."); return true; }
@@ -321,7 +321,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
             }
             case "type" -> {
                 String type = input.toLowerCase(Locale.ROOT);
-                if (!validType(type)) { info(player, "Tipo no válido. Escribe image, video, youtube o audio."); return; }
+                if (!validType(type)) { info(player, "Tipo no válido. Escribe image, video, youtube, audio o external."); return; }
                 session.type = type;
                 session.step = "url";
                 info(player, "Ahora pega la URL HTTPS de la fuente. Para imágenes usa un enlace directo al archivo. Escribe cancelar para salir.");
@@ -343,7 +343,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
 
     private void askType(Player player, WizardSession session) {
         session.step = "type";
-        info(player, "Elige el tipo escribiendo: image, video, youtube o audio.");
+        info(player, "Elige: image, video, youtube, audio o external (página de un servicio externo).");
     }
 
     private void saveNewDisplay(Player player, String id, String type, String source) {
@@ -385,7 +385,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         info(sender, "Pantalla eliminada.");
     }
 
-    private boolean validType(String type) { return Set.of("image", "video", "youtube", "audio").contains(type); }
+    private boolean validType(String type) { return Set.of("image", "video", "youtube", "audio", "external").contains(type); }
     private boolean validSource(String type, String source) {
         try {
             URI uri = URI.create(source);
