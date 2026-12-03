@@ -15,6 +15,7 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -42,6 +43,11 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        getConfig().addDefault("transitions.enabled", true);
+        getConfig().addDefault("transitions.teleports", true);
+        getConfig().addDefault("transitions.world-change", true);
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         Bukkit.getScheduler().runTask(this, this::restoreLoadedAnchors);
         var displays = getConfig().getConfigurationSection("displays");
         int count = displays == null ? 0 : displays.getKeys(false).size();
@@ -71,8 +77,9 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) sendSnapshot(player);
     }
 
-    /** Broadcasts a short server-authored transition caption to Fabric clients. */
-    public void broadcastTransition(String message) {
+    /** Sends a transition caption only to the player who is travelling. */
+    public void sendTransition(Player player, String message) {
+        if (player == null || !player.isOnline()) return;
         String safe = message == null ? "ATRAVESANDO EL VELO" : message.strip();
         if (safe.isEmpty()) safe = "ATRAVESANDO EL VELO";
         if (safe.length() > 120) safe = safe.substring(0, 120);
@@ -82,13 +89,42 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
             DataOutputStream out = new DataOutputStream(bytes);
             writeVarInt(out, body.length);
             out.write(body);
-            byte[] payload = bytes.toByteArray();
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                player.sendPluginMessage(this, TRANSITION_CHANNEL, payload);
-            }
+            player.sendPluginMessage(this, TRANSITION_CHANNEL, bytes.toByteArray());
         } catch (IOException ex) {
-            getLogger().warning("Could not broadcast HoloMedia transition: " + ex.getMessage());
+            getLogger().warning("Could not send HoloMedia transition: " + ex.getMessage());
         }
+    }
+
+    /** Broadcast is reserved for Architect announcements, not individual travel. */
+    public void broadcastTransition(String message) {
+        for (Player player : Bukkit.getOnlinePlayers()) sendTransition(player, message);
+    }
+
+    @EventHandler
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        if (!getConfig().getBoolean("transitions.enabled", true)
+                || !getConfig().getBoolean("transitions.teleports", true)) return;
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if (to == null) return;
+        boolean worldChange = !from.getWorld().equals(to.getWorld());
+        double distanceSquared = worldChange ? Double.MAX_VALUE : from.distanceSquared(to);
+        boolean portal = switch (event.getCause()) {
+            case NETHER_PORTAL, END_PORTAL, END_GATEWAY -> true;
+            default -> false;
+        };
+        if (!worldChange && !portal && distanceSquared < 24.0 * 24.0) return;
+        String caption = worldChange ? "ABRIENDO CAMINO A OTRO MUNDO"
+                : portal ? "ATRAVESANDO EL PORTAL" : "TRASPASANDO EL VELO";
+        sendTransition(event.getPlayer(), caption);
+    }
+
+    @EventHandler
+    public void onPlayerChangedWorld(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        if (!getConfig().getBoolean("transitions.enabled", true)
+                || !getConfig().getBoolean("transitions.world-change", true)) return;
+        // Fallback for plugins that change worlds without a normal teleport event.
+        sendTransition(event.getPlayer(), "EL MUNDO SE TRANSFORMA");
     }
 
     public void sendSnapshot(Player player) {
