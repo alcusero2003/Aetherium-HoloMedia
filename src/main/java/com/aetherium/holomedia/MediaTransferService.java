@@ -22,7 +22,7 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
  * The client requests an asset by catalogue ID; filesystem paths are never exposed.
  */
 public final class MediaTransferService implements PluginMessageListener, AutoCloseable {
-    public static final String CHANNEL = HoloMediaPlugin.SYNC_CHANNEL;
+    public static final String CHANNEL = HoloMediaPlugin.TRANSFER_CHANNEL;
     private static final int CHUNK_BYTES = 24 * 1024;
     private static final int MAX_ID_BYTES = 64;
     private static final long REQUEST_COOLDOWN_MS = 3000L;
