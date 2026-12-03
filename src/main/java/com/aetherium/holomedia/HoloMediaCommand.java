@@ -42,7 +42,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | wizard <create|edit|size|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | wizard <create|edit|size|position|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -65,7 +65,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
             }
             case "wizard" -> {
                 if (!(sender instanceof Player player)) { info(sender, "El asistente debe ejecutarlo un jugador."); return true; }
-                if (args.length != 2 || !Set.of("create", "edit", "size", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
+                if (args.length != 2 || !Set.of("create", "edit", "size", "position", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
                     info(sender, "Uso: /hm wizard <create|edit|size|remove>"); return true;
                 }
                 startWizard(player, args[1].toLowerCase(Locale.ROOT));
@@ -116,13 +116,14 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     }
 
     private void startWizard(Player player, String mode) {
-        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : mode.equals("size") ? "size-id" : "remove-id";
+        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : mode.equals("size") ? "size-id" : mode.equals("position") ? "position-id" : "remove-id";
         WizardSession session = new WizardSession(mode, firstStep);
         sessions.put(player.getUniqueId(), session);
         player.closeInventory();
         if (mode.equals("create")) info(player, "ASISTENTE · Escribe el identificador (ej. lobby_promo). Escribe cancelar para salir.");
         else if (mode.equals("edit")) info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres configurar.");
         else if (mode.equals("size")) info(player, "ASISTENTE DE TAMAÑO · Escribe el ID de la pantalla cuyo tamaño global quieres cambiar.");
+        else if (mode.equals("position")) info(player, "ASISTENTE DE POSICIÓN · Escribe el ID de la pantalla que quieres mover.");
         else info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres eliminar.");
     }
 
@@ -149,7 +150,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (plugin.getConfig().contains("displays." + session.id)) { info(player, "Ese ID ya existe. Escribe otro."); return; }
                 askType(player, session);
             }
-            case "edit-id", "size-id", "remove-id" -> {
+            case "edit-id", "size-id", "position-id", "remove-id" -> {
                 if (!validId(input) || !plugin.getConfig().contains("displays." + input.toLowerCase(Locale.ROOT))) {
                     info(player, "No encuentro esa pantalla. Comprueba el ID e inténtalo otra vez."); return;
                 }
@@ -157,10 +158,29 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (session.step.equals("remove-id")) {
                     removeDisplay(player, session.id);
                     sessions.remove(player.getUniqueId());
+                } else if (session.step.equals("position-id")) {
+                    session.step = "position-confirm";
+                    info(player, "Colócate exactamente donde debe quedar el centro del holograma (en el mundo y altura deseados) y escribe AQUÍ. Escribe cancelar para salir.");
                 } else if (session.step.equals("size-id")) {
                     session.step = "width";
                     info(player, "Introduce el ANCHO en bloques (0.25 a 16). Ejemplo: 4");
                 } else askType(player, session);
+            }
+            case "position-confirm" -> {
+                if (!input.equalsIgnoreCase("aqui") && !input.equalsIgnoreCase("aquí")) {
+                    info(player, "Cuando estés en la ubicación final, escribe AQUÍ. También puedes escribir cancelar."); return;
+                }
+                Location target = player.getLocation();
+                String path = "displays." + session.id;
+                plugin.getConfig().set(path + ".world", target.getWorld().getName());
+                plugin.getConfig().set(path + ".x", target.getX());
+                plugin.getConfig().set(path + ".y", target.getY());
+                plugin.getConfig().set(path + ".z", target.getZ());
+                plugin.saveConfig();
+                plugin.ensureAnchor(session.id);
+                plugin.syncAllPlayers();
+                info(player, "Posición global de " + session.id + " actualizada en " + target.getWorld().getName() + " (" + String.format(Locale.ROOT, "%.2f, %.2f, %.2f", target.getX(), target.getY(), target.getZ()) + "). Clientes compatibles sincronizados.");
+                sessions.remove(player.getUniqueId());
             }
             case "width" -> {
                 try {
