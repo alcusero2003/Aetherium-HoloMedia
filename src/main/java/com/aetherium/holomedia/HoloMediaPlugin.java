@@ -21,10 +21,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String ANCHOR_TAG = "aetherium_holomedia_anchor";
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
+    private MediaLibrary mediaLibrary;
+    public MediaLibrary mediaLibrary() { return mediaLibrary; }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        mediaLibrary = new MediaLibrary(this);
         var command = getCommand("holomedia");
         if (command == null) {
             getLogger().severe("Command 'holomedia' is missing from plugin.yml; disabling.");
