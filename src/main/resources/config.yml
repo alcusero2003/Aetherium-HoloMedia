@@ -1,2 +1,9 @@
+# AETHERIUM HoloMedia server configuration
+# Automatic transition overlay controls (Fabric companion required).
+transitions:
+  enabled: true
+  teleports: true
+  world-change: true
+
 # HoloMedia display registry. Entries are created with /holomedia create <id>.
 displays: {}
