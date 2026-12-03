@@ -105,10 +105,6 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                     info(sender, "El recurso no existe en la biblioteca oficial.");
                     return true;
                 }
-                if (asset.type().equals("audio")) {
-                    info(sender, "La asignación de audio a hologramas llegará con el reproductor sincronizado; por ahora usa discos oficiales.");
-                    return true;
-                }
                 String displayType = asset.type().equals("gif") ? "image" : asset.type();
                 plugin.getConfig().set("displays." + display + ".type", displayType);
                 plugin.getConfig().set("displays." + display + ".source", "aetherium://asset/" + asset.id());
