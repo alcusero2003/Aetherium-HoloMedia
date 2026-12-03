@@ -44,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off>|join <on|off> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off>|join <on|off> | library list | library add <id> <tipo> <archivo> | library url <id> <https-url> | setasset <pantalla> <asset> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -89,7 +89,30 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                         boolean added = plugin.mediaLibrary().register(args[2], args[3], args[4], args[2]);
                         info(sender, added ? "Contenido registrado en la biblioteca del servidor." : "No se pudo registrar. Comprueba tipo, archivo, extensión y límites.");
                     } catch (Exception ex) { info(sender, "Error al registrar el archivo: " + ex.getMessage()); }
-                } else { info(sender, "Uso: /hm library list | /hm library add <id> <audio|image|gif|video> <archivo>"); }
+                } else if (args.length == 4 && args[1].equalsIgnoreCase("url")) {
+                    try {
+                        boolean updated = plugin.mediaLibrary().setPublicUrl(args[2], args[3]);
+                        info(sender, updated ? "URL pública HTTPS asociada al recurso." : "No se pudo asociar: revisa ID, HTTPS y extensión del tipo.");
+                    } catch (Exception ex) { info(sender, "Error al guardar URL: " + ex.getMessage()); }
+                } else { info(sender, "Uso: /hm library list | add <id> <audio|image|gif|video> <archivo> | url <id> <https-url>"); }
+            }
+            case "setasset" -> {
+                if (args.length != 3) { info(sender, "Uso: /hm setasset <pantalla> <asset>"); return true; }
+                String display = args[1].toLowerCase(Locale.ROOT);
+                if (!plugin.getConfig().contains("displays." + display)) { info(sender, "No existe esa pantalla."); return true; }
+                var asset = plugin.mediaLibrary().get(args[2]);
+                if (asset == null || asset.publicUrl() == null || asset.publicUrl().isBlank()) {
+                    info(sender, "El recurso no existe o no tiene URL pública. Usa /hm library url <id> <https-url>.");
+                    return true;
+                }
+                String displayType = asset.type().equals("gif") ? "image" : asset.type();
+                plugin.getConfig().set("displays." + display + ".type", displayType);
+                plugin.getConfig().set("displays." + display + ".source", asset.publicUrl());
+                plugin.getConfig().set("displays." + display + ".asset-id", asset.id());
+                plugin.saveConfig();
+                plugin.ensureAnchor(display);
+                plugin.syncAllPlayers();
+                info(sender, "Recurso oficial " + asset.id() + " asignado a " + display + " y sincronizado con clientes compatibles.");
             }
             case "prize" -> {
                 if (!(sender instanceof Player player) || args.length != 3) { info(sender, "Uso: /hm prize <id> <disc|painting> (en juego)"); return true; }
