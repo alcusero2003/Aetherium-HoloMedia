@@ -1,20 +1,36 @@
 package com.aetherium.holomedia;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
-public final class HoloMediaCommand implements CommandExecutor {
+public final class HoloMediaCommand implements CommandExecutor, Listener {
     private static final Set<String> YOUTUBE_HOSTS = Set.of(
             "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
             "youtube-nocookie.com", "www.youtube-nocookie.com");
     private final HoloMediaPlugin plugin;
+    private final ConcurrentHashMap<UUID, WizardSession> sessions = new ConcurrentHashMap<>();
+
+    private static final class WizardSession {
+        private final String mode;
+        private String step;
+        private String id;
+        private String type;
+        private WizardSession(String mode, String step) { this.mode = mode; this.step = step; }
+    }
 
     public HoloMediaCommand(HoloMediaPlugin plugin) { this.plugin = plugin; }
 
@@ -25,7 +41,7 @@ public final class HoloMediaCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | remove <id> | list | reload");
+            info(sender, "/hm panel | wizard <create|edit|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -46,59 +62,32 @@ public final class HoloMediaCommand implements CommandExecutor {
                 player.performCommand("agui holomedia");
                 info(sender, "Panel HoloMedia del Arquitecto abierto desde AetheriumGUIBridge.");
             }
+            case "wizard" -> {
+                if (!(sender instanceof Player player)) { info(sender, "El asistente debe ejecutarlo un jugador."); return true; }
+                if (args.length != 2 || !Set.of("create", "edit", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
+                    info(sender, "Uso: /hm wizard <create|edit|remove>"); return true;
+                }
+                startWizard(player, args[1].toLowerCase(Locale.ROOT));
+            }
             case "create" -> {
                 if (!(sender instanceof Player player)) { info(sender, "Este comando debe ejecutarlo un jugador."); return true; }
                 if (args.length != 2 || !validId(args[1])) { info(sender, "Uso: /hm create <id> (a-z, 0-9, guion; 32 caracteres máx.)"); return true; }
-                String path = "displays." + args[1].toLowerCase(Locale.ROOT);
+                String id = args[1].toLowerCase(Locale.ROOT), path = "displays." + id;
                 if (plugin.getConfig().contains(path)) { info(sender, "Ya existe ese identificador."); return true; }
-                Location l = player.getLocation();
-                plugin.getConfig().set(path + ".world", l.getWorld().getName());
-                plugin.getConfig().set(path + ".x", l.getX());
-                plugin.getConfig().set(path + ".y", l.getY());
-                plugin.getConfig().set(path + ".z", l.getZ());
-                plugin.getConfig().set(path + ".type", "unset");
-                plugin.getConfig().set(path + ".source", "");
-                plugin.saveConfig();
-                plugin.ensureAnchor(args[1].toLowerCase(Locale.ROOT));
-                plugin.syncAllPlayers();
-                info(sender, "Pantalla registrada con ancla invisible para el renderizador Fabric. Ahora usa /hm set.");
+                saveNewDisplay(player, id, "unset", "");
+                info(sender, "Pantalla registrada. Puedes configurarla desde /hm panel o con /hm wizard edit.");
             }
             case "set" -> {
                 if (args.length != 4) { info(sender, "Uso: /hm set <id> <image|video|youtube|audio> <https-url>"); return true; }
                 String id = args[1].toLowerCase(Locale.ROOT), type = args[2].toLowerCase(Locale.ROOT), path = "displays." + id;
                 if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return true; }
-                if (!type.matches("image|video|youtube|audio")) { info(sender, "Tipo no válido."); return true; }
-                URI uri;
-                try {
-                    uri = URI.create(args[3]);
-                    if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                            || uri.getUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443)) {
-                        throw new IllegalArgumentException();
-                    }
-                } catch (IllegalArgumentException ex) {
-                    info(sender, "La fuente debe ser una URL HTTPS válida en el puerto estándar.");
-                    return true;
-                }
-                if (type.equals("youtube") && !YOUTUBE_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT))) {
-                    info(sender, "Para el tipo youtube usa un enlace de youtube.com o youtu.be.");
-                    return true;
-                }
-                plugin.getConfig().set(path + ".type", type);
-                plugin.getConfig().set(path + ".source", uri.toASCIIString());
-                plugin.saveConfig();
-                plugin.ensureAnchor(id);
-                plugin.syncAllPlayers();
-                info(sender, "Fuente guardada. YouTube requiere un reproductor oficial compatible; si no está disponible se abrirá externamente.");
+                if (!validType(type) || !validSource(type, args[3])) { info(sender, "Tipo o URL no válido. Usa una URL HTTPS directa; YouTube debe pertenecer a youtube.com o youtu.be."); return true; }
+                saveSource(id, type, args[3]);
+                info(sender, "Fuente guardada y sincronizada con los clientes conectados.");
             }
             case "remove" -> {
                 if (args.length != 2) { info(sender, "Uso: /hm remove <id>"); return true; }
-                String path = "displays." + args[1].toLowerCase(Locale.ROOT);
-                if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return true; }
-                plugin.removeAnchor(args[1].toLowerCase(Locale.ROOT));
-                plugin.getConfig().set(path, null);
-                plugin.saveConfig();
-                plugin.syncAllPlayers();
-                info(sender, "Pantalla eliminada.");
+                removeDisplay(sender, args[1]);
             }
             case "list" -> {
                 var section = plugin.getConfig().getConfigurationSection("displays");
@@ -111,5 +100,117 @@ public final class HoloMediaCommand implements CommandExecutor {
         return true;
     }
 
+    private void startWizard(Player player, String mode) {
+        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : "remove-id";
+        WizardSession session = new WizardSession(mode, firstStep);
+        sessions.put(player.getUniqueId(), session);
+        player.closeInventory();
+        if (mode.equals("create")) info(player, "ASISTENTE · Escribe el identificador (ej. lobby_promo). Escribe cancelar para salir.");
+        else if (mode.equals("edit")) info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres configurar.");
+        else info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres eliminar.");
+    }
+
+    @EventHandler
+    public void onWizardChat(AsyncChatEvent event) {
+        WizardSession session = sessions.get(event.getPlayer().getUniqueId());
+        if (session == null) return;
+        event.setCancelled(true);
+        String input = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+        Bukkit.getScheduler().runTask(plugin, () -> advanceWizard(event.getPlayer(), session, input));
+    }
+
+    private void advanceWizard(Player player, WizardSession session, String input) {
+        if (!player.isOnline() || sessions.get(player.getUniqueId()) != session) return;
+        if (input.equalsIgnoreCase("cancelar")) {
+            sessions.remove(player.getUniqueId());
+            info(player, "Asistente cancelado.");
+            return;
+        }
+        switch (session.step) {
+            case "id" -> {
+                if (!validId(input)) { info(player, "ID inválido. Usa letras, números, guion o guion bajo (máx. 32)."); return; }
+                session.id = input.toLowerCase(Locale.ROOT);
+                if (plugin.getConfig().contains("displays." + session.id)) { info(player, "Ese ID ya existe. Escribe otro."); return; }
+                askType(player, session);
+            }
+            case "edit-id", "remove-id" -> {
+                if (!validId(input) || !plugin.getConfig().contains("displays." + input.toLowerCase(Locale.ROOT))) {
+                    info(player, "No encuentro esa pantalla. Comprueba el ID e inténtalo otra vez."); return;
+                }
+                session.id = input.toLowerCase(Locale.ROOT);
+                if (session.step.equals("remove-id")) {
+                    removeDisplay(player, session.id);
+                    sessions.remove(player.getUniqueId());
+                } else askType(player, session);
+            }
+            case "type" -> {
+                String type = input.toLowerCase(Locale.ROOT);
+                if (!validType(type)) { info(player, "Tipo no válido. Escribe image, video, youtube o audio."); return; }
+                session.type = type;
+                session.step = "url";
+                info(player, "Ahora pega la URL HTTPS de la fuente. Para imágenes usa un enlace directo al archivo. Escribe cancelar para salir.");
+            }
+            case "url" -> {
+                if (!validSource(session.type, input)) { info(player, "URL no válida para " + session.type + ". Debe ser HTTPS; YouTube debe ser youtube.com o youtu.be. Inténtalo de nuevo."); return; }
+                if (session.mode.equals("create")) {
+                    saveNewDisplay(player, session.id, session.type, input);
+                    info(player, "¡Pantalla " + session.id + " creada y configurada!");
+                } else {
+                    saveSource(session.id, session.type, input);
+                    info(player, "¡Pantalla " + session.id + " actualizada y sincronizada!");
+                }
+                sessions.remove(player.getUniqueId());
+            }
+            default -> sessions.remove(player.getUniqueId());
+        }
+    }
+
+    private void askType(Player player, WizardSession session) {
+        session.step = "type";
+        info(player, "Elige el tipo escribiendo: image, video, youtube o audio.");
+    }
+
+    private void saveNewDisplay(Player player, String id, String type, String source) {
+        Location l = player.getLocation();
+        String path = "displays." + id;
+        plugin.getConfig().set(path + ".world", l.getWorld().getName());
+        plugin.getConfig().set(path + ".x", l.getX());
+        plugin.getConfig().set(path + ".y", l.getY());
+        plugin.getConfig().set(path + ".z", l.getZ());
+        plugin.getConfig().set(path + ".type", type);
+        plugin.getConfig().set(path + ".source", source);
+        plugin.saveConfig();
+        plugin.ensureAnchor(id);
+        plugin.syncAllPlayers();
+    }
+
+    private void saveSource(String id, String type, String source) {
+        String path = "displays." + id;
+        plugin.getConfig().set(path + ".type", type);
+        plugin.getConfig().set(path + ".source", URI.create(source).toASCIIString());
+        plugin.saveConfig();
+        plugin.ensureAnchor(id);
+        plugin.syncAllPlayers();
+    }
+
+    private void removeDisplay(CommandSender sender, String rawId) {
+        String id = rawId.toLowerCase(Locale.ROOT), path = "displays." + id;
+        if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return; }
+        plugin.removeAnchor(id);
+        plugin.getConfig().set(path, null);
+        plugin.saveConfig();
+        plugin.syncAllPlayers();
+        info(sender, "Pantalla eliminada.");
+    }
+
+    private boolean validType(String type) { return Set.of("image", "video", "youtube", "audio").contains(type); }
+    private boolean validSource(String type, String source) {
+        try {
+            URI uri = URI.create(source);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443)) return false;
+            return !type.equals("youtube") || YOUTUBE_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) { return false; }
+    }
     private boolean validId(String id) { return id.length() <= 32 && id.matches("[A-Za-z0-9_-]+"); }
 }
