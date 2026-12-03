@@ -5,6 +5,7 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.bukkit.inventory.ItemStack;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -43,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -54,7 +55,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         }
         if (!sender.hasPermission("holomedia.admin")) { info(sender, "No tienes permiso para administrar HoloMedia."); return true; }
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "panel" -> {
+            case "library" -> {\n                if (args.length == 1 || args[1].equalsIgnoreCase("list")) {\n                    var assets = plugin.mediaLibrary().all();\n                    info(sender, "Biblioteca oficial: " + assets.size() + " recursos.");\n                    for (var asset : assets.values()) info(sender, asset.id() + " · " + asset.type() + " · " + asset.title());\n                } else if (args.length == 5 && args[1].equalsIgnoreCase("add")) {\n                    try {\n                        boolean added = plugin.mediaLibrary().register(args[2], args[3], args[4], args[2]);\n                        info(sender, added ? "Contenido registrado en la biblioteca del servidor." : "No se pudo registrar. Comprueba tipo, archivo, extensión y límites.");\n                    } catch (Exception ex) { info(sender, "Error al registrar el archivo: " + ex.getMessage()); }\n                } else { info(sender, "Uso: /hm library list | /hm library add <id> <audio|image|gif|video> <archivo>"); }\n            }\n            case "prize" -> {\n                if (!(sender instanceof Player player) || args.length != 3) { info(sender, "Uso: /hm prize <id> <disc|painting> (en juego)"); return true; }\n                ItemStack prize = plugin.mediaLibrary().createPrize(args[1], args[2]);\n                if (prize == null) { info(sender, "No existe el recurso o el tipo de premio no coincide con su contenido."); return true; }\n                var leftovers = player.getInventory().addItem(prize);\n                leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));\n                info(player, "Premio oficial creado y entregado: " + args[1] + ".");\n            }\n            case "panel" -> {
                 if (!(sender instanceof Player player)) { info(sender, "El panel debe abrirlo un jugador."); return true; }
                 if (!plugin.getServer().getPluginManager().isPluginEnabled("AetheriumGUIBridge")
                         || plugin.getServer().getPluginCommand("agui") == null) {
