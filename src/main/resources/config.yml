@@ -4,6 +4,7 @@ transitions:
   enabled: true
   teleports: true
   world-change: true
+  join: true
 
 # HoloMedia display registry. Entries are created with /holomedia create <id>.
 displays: {}
