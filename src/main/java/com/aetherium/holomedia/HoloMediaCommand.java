@@ -30,6 +30,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         private String id;
         private String type;
         private double width;
+        private double yaw;
         private WizardSession(String mode, String step) { this.mode = mode; this.step = step; }
     }
 
@@ -66,7 +67,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
             case "wizard" -> {
                 if (!(sender instanceof Player player)) { info(sender, "El asistente debe ejecutarlo un jugador."); return true; }
                 if (args.length != 2 || !Set.of("create", "edit", "size", "position", "orientation", "height", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
-                    info(sender, "Uso: /hm wizard <create|edit|size|remove>"); return true;
+                    info(sender, "Uso: /hm wizard <create|edit|size|position|orientation|height|remove>"); return true;
                 }
                 startWizard(player, args[1].toLowerCase(Locale.ROOT));
             }
@@ -165,7 +166,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                     info(player, "Colócate exactamente donde debe quedar el centro del holograma (en el mundo y altura deseados) y escribe AQUÍ. Escribe cancelar para salir.");
                 } else if (session.step.equals("orientation-id")) {
                     session.step = "yaw";
-                    info(player, "Introduce la orientación horizontal YAW en grados (-180 a 180). 0 = norte del mundo; 90 = este.");
+                    info(player, "Introduce la orientación horizontal YAW en grados (-180 a 180). 0 = sur; 90 = oeste; -90 = este; 180 = norte.");
                 } else if (session.step.equals("height-id")) {
                     session.step = "y-offset";
                     info(player, "Introduce el ajuste vertical en bloques (-16 a 16). Ejemplo: 0.25 sube un cuarto de bloque; -0.25 baja.");
@@ -194,7 +195,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 try {
                     double yaw = Double.parseDouble(input);
                     if (!Double.isFinite(yaw) || yaw < -180 || yaw > 180) throw new NumberFormatException();
-                    session.width = yaw;
+                    session.yaw = yaw;
                     session.step = "pitch";
                     info(player, "Yaw guardado provisionalmente. Introduce la inclinación PITCH (-90 a 90). 0 = vertical; positivo inclina hacia abajo.");
                 } catch (NumberFormatException ex) { info(player, "Yaw inválido. Usa un número entre -180 y 180."); }
@@ -204,12 +205,12 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                     double pitch = Double.parseDouble(input);
                     if (!Double.isFinite(pitch) || pitch < -90 || pitch > 90) throw new NumberFormatException();
                     String path = "displays." + session.id;
-                    plugin.getConfig().set(path + ".yaw", session.width);
+                    plugin.getConfig().set(path + ".yaw", session.yaw);
                     plugin.getConfig().set(path + ".pitch", pitch);
                     plugin.getConfig().set(path + ".billboard", false);
                     plugin.saveConfig();
                     plugin.syncAllPlayers();
-                    info(player, "Orientación fija aplicada a " + session.id + ": yaw " + session.width + "°, pitch " + pitch + "°. El panel ya no seguirá la cámara.");
+                    info(player, "Orientación fija aplicada a " + session.id + ": yaw " + session.yaw + "°, pitch " + pitch + "°. El panel ya no seguirá la cámara.");
                     sessions.remove(player.getUniqueId());
                 } catch (NumberFormatException ex) { info(player, "Pitch inválido. Usa un número entre -90 y 90."); }
             }
