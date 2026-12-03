@@ -50,6 +50,7 @@ public final class HoloMediaCommand implements CommandExecutor {
                 plugin.getConfig().set(path + ".source", "");
                 plugin.saveConfig();
                 plugin.ensureAnchor(args[1].toLowerCase(Locale.ROOT));
+                plugin.syncAllPlayers();
                 info(sender, "Pantalla registrada con ancla invisible para el renderizador Fabric. Ahora usa /hm set.");
             }
             case "set" -> {
@@ -76,6 +77,7 @@ public final class HoloMediaCommand implements CommandExecutor {
                 plugin.getConfig().set(path + ".source", uri.toASCIIString());
                 plugin.saveConfig();
                 plugin.ensureAnchor(id);
+                plugin.syncAllPlayers();
                 info(sender, "Fuente guardada. YouTube requiere un reproductor oficial compatible; si no está disponible se abrirá externamente.");
             }
             case "remove" -> {
@@ -85,6 +87,7 @@ public final class HoloMediaCommand implements CommandExecutor {
                 plugin.removeAnchor(args[1].toLowerCase(Locale.ROOT));
                 plugin.getConfig().set(path, null);
                 plugin.saveConfig();
+                plugin.syncAllPlayers();
                 info(sender, "Pantalla eliminada.");
             }
             case "list" -> {
