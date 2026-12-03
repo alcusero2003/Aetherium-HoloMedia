@@ -44,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | transition <mensaje> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -56,10 +56,28 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         if (!sender.hasPermission("holomedia.admin")) { info(sender, "No tienes permiso para administrar HoloMedia."); return true; }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "transition" -> {
-                if (args.length < 2) { info(sender, "Uso: /hm transition <mensaje>"); return true; }
+                if (args.length == 1 || args[1].equalsIgnoreCase("status")) {
+                    info(sender, "Transiciones: " + (plugin.getConfig().getBoolean("transitions.enabled", true) ? "activadas" : "desactivadas")
+                            + " · teletransportes: " + (plugin.getConfig().getBoolean("transitions.teleports", true) ? "ON" : "OFF")
+                            + " · cambio de mundo: " + (plugin.getConfig().getBoolean("transitions.world-change", true) ? "ON" : "OFF"));
+                    return true;
+                }
+                if (args.length == 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
+                    plugin.getConfig().set("transitions.enabled", args[1].equalsIgnoreCase("on"));
+                    plugin.saveConfig();
+                    info(sender, "Transiciones automáticas " + (args[1].equalsIgnoreCase("on") ? "activadas." : "desactivadas."));
+                    return true;
+                }
+                if (args.length == 3 && (args[1].equalsIgnoreCase("teleports") || args[1].equalsIgnoreCase("world-change"))
+                        && (args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("off"))) {
+                    plugin.getConfig().set("transitions." + args[1].toLowerCase(Locale.ROOT), args[2].equalsIgnoreCase("on"));
+                    plugin.saveConfig();
+                    info(sender, "Opción " + args[1] + " actualizada a " + args[2].toUpperCase(Locale.ROOT) + ".");
+                    return true;
+                }
                 String message = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
                 plugin.broadcastTransition(message);
-                info(sender, "Transición enviada a todos los clientes Fabric conectados. Los jugadores sin el mod no reciben esta presentación.");
+                info(sender, "Anuncio de transición enviado a todos los clientes Fabric conectados. Los jugadores sin el mod no reciben esta presentación.");
             }
             case "library" -> {
                 if (args.length == 1 || args[1].equalsIgnoreCase("list")) {
