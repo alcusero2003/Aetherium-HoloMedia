@@ -12,7 +12,7 @@ public final class HoloMediaTabCompleter implements TabCompleter {
         if (!sender.hasPermission("holomedia.admin")) return List.of();
         if (args.length == 1) return List.of("help", "panel", "wizard", "status", "create", "set", "size", "remove", "list", "reload")
                 .stream().filter(s -> s.startsWith(args[0].toLowerCase())).toList();
-        if (args.length == 2 && args[0].equalsIgnoreCase("wizard")) return List.of("create", "edit", "remove", "size", "position")
+        if (args.length == 2 && args[0].equalsIgnoreCase("wizard")) return List.of("create", "edit", "remove", "size", "position", "orientation", "height")
                 .stream().filter(s -> s.startsWith(args[1].toLowerCase())).toList();
         if (args.length == 3 && args[0].equalsIgnoreCase("set")) return List.of("image", "video", "youtube", "audio");
         if (args.length == 2 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("remove") || args[0].equalsIgnoreCase("size"))) {
