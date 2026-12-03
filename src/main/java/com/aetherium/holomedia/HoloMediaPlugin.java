@@ -152,7 +152,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                 String world = getConfig().getString(base + ".world", "");
                 String type = getConfig().getString(base + ".type", "unset");
                 String source = getConfig().getString(base + ".source", "");
-                if (world.isBlank() || !type.matches("image|video|youtube|audio")) continue;
+                if (world.isBlank() || !type.matches("image|video|youtube|audio|external")) continue;
                 if (!first) json.append(',');
                 first = false;
                 json.append("{\"id\":\"").append(escapeJson(id)).append("\",")
