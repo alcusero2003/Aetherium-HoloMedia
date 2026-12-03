@@ -181,7 +181,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                     .append("\"type\":\"").append(escapeJson(type)).append("\",")
                     .append("\"source\":\"").append(escapeJson(source)).append("\",")
                     .append("\"audioElapsedMs\":").append(type.equals("audio")
-                            ? Math.max(0L, System.currentTimeMillis() - getConfig().getLong(base + ".audio-start-ms", 0L)) : 0L)
+                            && getConfig().getLong(base + ".audio-start-ms", 0L) > 0L
+                            ? Math.max(0L, System.currentTimeMillis() - getConfig().getLong(base + ".audio-start-ms")) : 0L)
                     .append('}');
             }
         }
