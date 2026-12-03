@@ -41,7 +41,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | wizard <create|edit|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | remove <id> | list | reload");
+            info(sender, "/hm panel | wizard <create|edit|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -84,6 +84,20 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (!validType(type) || !validSource(type, args[3])) { info(sender, "Tipo o URL no válido. Usa una URL HTTPS directa; YouTube debe pertenecer a youtube.com o youtu.be."); return true; }
                 saveSource(id, type, args[3]);
                 info(sender, "Fuente guardada y sincronizada con los clientes conectados.");
+            }
+            case "size" -> {
+                if (args.length != 4) { info(sender, "Uso: /hm size <id> <ancho> <alto> (0.25 a 16 bloques)"); return true; }
+                String id = args[1].toLowerCase(Locale.ROOT), path = "displays." + id;
+                if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return true; }
+                try {
+                    double width = Double.parseDouble(args[2]), height = Double.parseDouble(args[3]);
+                    if (!Double.isFinite(width) || !Double.isFinite(height) || width < 0.25 || width > 16 || height < 0.25 || height > 16) throw new NumberFormatException();
+                    plugin.getConfig().set(path + ".width", width);
+                    plugin.getConfig().set(path + ".height", height);
+                    plugin.saveConfig();
+                    plugin.syncAllPlayers();
+                    info(sender, "Tamaño global actualizado a " + width + " × " + height + " bloques y sincronizado.");
+                } catch (NumberFormatException ex) { info(sender, "Ancho y alto deben ser números entre 0.25 y 16."); }
             }
             case "remove" -> {
                 if (args.length != 2) { info(sender, "Uso: /hm remove <id>"); return true; }
@@ -177,6 +191,8 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         plugin.getConfig().set(path + ".x", l.getX());
         plugin.getConfig().set(path + ".y", l.getY());
         plugin.getConfig().set(path + ".z", l.getZ());
+        plugin.getConfig().set(path + ".width", 3.0);
+        plugin.getConfig().set(path + ".height", 2.0);
         plugin.getConfig().set(path + ".type", type);
         plugin.getConfig().set(path + ".source", source);
         plugin.saveConfig();
