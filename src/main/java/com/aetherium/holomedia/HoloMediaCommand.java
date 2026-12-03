@@ -44,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | transition <mensaje> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -55,6 +55,12 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         }
         if (!sender.hasPermission("holomedia.admin")) { info(sender, "No tienes permiso para administrar HoloMedia."); return true; }
         switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "transition" -> {
+                if (args.length < 2) { info(sender, "Uso: /hm transition <mensaje>"); return true; }
+                String message = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+                plugin.broadcastTransition(message);
+                info(sender, "Transición enviada a todos los clientes Fabric conectados. Los jugadores sin el mod no reciben esta presentación.");
+            }
             case "library" -> {
                 if (args.length == 1 || args[1].equalsIgnoreCase("list")) {
                     var assets = plugin.mediaLibrary().all();
