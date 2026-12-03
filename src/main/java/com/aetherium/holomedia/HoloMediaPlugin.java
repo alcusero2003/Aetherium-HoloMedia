@@ -31,8 +31,10 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        command.setExecutor(new HoloMediaCommand(this));
+        HoloMediaCommand executor = new HoloMediaCommand(this);
+        command.setExecutor(executor);
         command.setTabCompleter(new HoloMediaTabCompleter(this));
+        getServer().getPluginManager().registerEvents(executor, this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
         Bukkit.getScheduler().runTask(this, this::restoreLoadedAnchors);
