@@ -113,19 +113,14 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
             case NETHER_PORTAL, END_PORTAL, END_GATEWAY -> true;
             default -> false;
         };
-        if (!worldChange && !portal && distanceSquared < 24.0 * 24.0) return;
+        boolean pluginTeleport = event.getCause() == PlayerTeleportEvent.TeleportCause.PLUGIN;
+        if (!worldChange && !portal && !pluginTeleport && distanceSquared < 24.0 * 24.0) return;
         String caption = worldChange ? "ABRIENDO CAMINO A OTRO MUNDO"
                 : portal ? "ATRAVESANDO EL PORTAL" : "TRASPASANDO EL VELO";
         sendTransition(event.getPlayer(), caption);
     }
 
-    @EventHandler
-    public void onPlayerChangedWorld(org.bukkit.event.player.PlayerChangedWorldEvent event) {
-        if (!getConfig().getBoolean("transitions.enabled", true)
-                || !getConfig().getBoolean("transitions.world-change", true)) return;
-        // Fallback for plugins that change worlds without a normal teleport event.
-        sendTransition(event.getPlayer(), "EL MUNDO SE TRANSFORMA");
-    }
+
 
     public void sendSnapshot(Player player) {
         var section = getConfig().getConfigurationSection("displays");
