@@ -49,7 +49,8 @@ public final class HoloMediaCommand implements CommandExecutor {
                 plugin.getConfig().set(path + ".type", "unset");
                 plugin.getConfig().set(path + ".source", "");
                 plugin.saveConfig();
-                info(sender, "Pantalla '" + args[1] + "' registrada en tu ubicación. Ahora usa /hm set.");
+                plugin.ensureAnchor(args[1].toLowerCase(Locale.ROOT));
+                info(sender, "Pantalla registrada con ancla invisible para el renderizador Fabric. Ahora usa /hm set.");
             }
             case "set" -> {
                 if (args.length != 4) { info(sender, "Uso: /hm set <id> <image|video|youtube|audio> <https-url>"); return true; }
@@ -74,12 +75,14 @@ public final class HoloMediaCommand implements CommandExecutor {
                 plugin.getConfig().set(path + ".type", type);
                 plugin.getConfig().set(path + ".source", uri.toASCIIString());
                 plugin.saveConfig();
+                plugin.ensureAnchor(id);
                 info(sender, "Fuente guardada. YouTube requiere un reproductor oficial compatible; si no está disponible se abrirá externamente.");
             }
             case "remove" -> {
                 if (args.length != 2) { info(sender, "Uso: /hm remove <id>"); return true; }
                 String path = "displays." + args[1].toLowerCase(Locale.ROOT);
                 if (!plugin.getConfig().contains(path)) { info(sender, "No existe esa pantalla."); return true; }
+                plugin.removeAnchor(args[1].toLowerCase(Locale.ROOT));
                 plugin.getConfig().set(path, null);
                 plugin.saveConfig();
                 info(sender, "Pantalla eliminada.");
