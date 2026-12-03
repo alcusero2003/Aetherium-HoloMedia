@@ -25,6 +25,8 @@ Paper plugin for AETHERIUM's server-authoritative floating media displays.
 - `/hm transition join <on|off>` — toggle the welcome transition after a player joins
 - `/hm transition <message>` — broadcast a transition announcement to Fabric clients
 - `/hm library list` — list Architect-owned media assets
+- `/hm library url <id> <https-url>` — associate a public direct file URL with a registered asset
+- `/hm setasset <display> <asset>` — assign a library asset to a hologram and sync it to compatible clients
 - `/hm library add <id> <audio|image|gif|video> <filename>` — register a file already copied into the matching server media folder
 - `/hm prize <id> <disc|painting>` — issue an official collectible to yourself
 - `/hm status` — show registry status
@@ -49,7 +51,7 @@ Administration requires `holomedia.admin`. IDs may contain letters, numbers, und
 - Vanilla clients do not render arbitrary remote images or video; they can only use capabilities available to the server/client vanilla UI.
 - The Fabric companion supports PNG/JPEG, animated GIF and direct MP4 video (video-only; MP4 audio is not decoded). YouTube and standalone audio use the external-player fallback. Synchronized in-world audio/video playback and a shared server media download service are not implemented yet.
 - YouTube links open through the official YouTube URL in the player's browser; no stream extraction, downloading, ad bypass or embed restriction circumvention is performed.
-- The server media library stores Architect-owned files under `plugins/AetheriumHoloMedia/media/` in `audio`, `images`, `gifs` and `videos`. Copy a file into the matching folder, then register it with `/hm library add`. This is a server catalogue, not yet a client delivery/sync service.
+- The server media library stores Architect-owned files under `plugins/AetheriumHoloMedia/media/` in `audio`, `images`, `gifs` and `videos`. Copy a file into the matching folder, then register it with `/hm library add`. The original file remains server-owned, while a separate public direct HTTPS URL is used by compatible clients to fetch it. Clients still download directly from that public host; the plugin does not yet act as a media proxy or distribute file bytes.
 - Official prize items carry persistent metadata and a unique serial value, but global serial tracking, anti-duplication enforcement and player-to-player trading validation still need implementation.
 - Transition overlays are sent per player after joining (40 ticks after join), teleporting or changing worlds, and can be manually broadcast. Their percentage is visual animation, not actual chunk-loading progress; the overlay renders after the Fabric HUD is available and does not replace the earliest vanilla loading screen.
 
