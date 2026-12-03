@@ -21,6 +21,14 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build plugin
         run: gradle clean build
+      - name: Upload test JAR for pull request validation
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aetherium-HoloMedia-Paper-${{ github.sha }}
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 1
       - name: Publish JAR as a GitHub Release
         if: github.event_name != 'pull_request'
         env:

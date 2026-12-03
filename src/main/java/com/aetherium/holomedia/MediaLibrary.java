@@ -127,6 +127,16 @@ public final class MediaLibrary {
         return item;
     }
 
+    public String getOfficialAssetId(ItemStack item) {
+        if (!isOfficialPrize(item)) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(assetKey, PersistentDataType.STRING);
+    }
+
+    public String getOfficialSerial(ItemStack item) {
+        if (!isOfficialPrize(item)) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(serialKey, PersistentDataType.STRING);
+    }
+
     public boolean isOfficialPrize(ItemStack item) {
         if (item == null || !item.hasItemMeta()) return false;
         String id = item.getItemMeta().getPersistentDataContainer().get(assetKey, PersistentDataType.STRING);

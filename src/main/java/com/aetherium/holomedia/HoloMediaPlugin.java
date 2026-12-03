@@ -5,6 +5,8 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,6 +17,9 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +29,9 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
     public static final String TRANSFER_CHANNEL = "aetherium:holomedia_transfer";
     public static final String TRANSITION_CHANNEL = "aetherium:holomedia_transition";
+    public static final String AUDIO_CHANNEL = "aetherium:holomedia_audio";
+    private record ActiveDisc(String eventId, String assetId, String world, double x, double y, double z, long startedAt) {}
+    private final Map<String, ActiveDisc> activeDiscs = new ConcurrentHashMap<>();
     private MediaLibrary mediaLibrary;
     private MediaTransferService mediaTransferService;
     public MediaLibrary mediaLibrary() { return mediaLibrary; }
@@ -48,6 +56,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getMessenger().registerIncomingPluginChannel(this, TRANSFER_CHANNEL, mediaTransferService);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, AUDIO_CHANNEL);
         getConfig().addDefault("transitions.enabled", true);
         getConfig().addDefault("transitions.teleports", true);
         getConfig().addDefault("transitions.world-change", true);
@@ -66,6 +75,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSFER_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, AUDIO_CHANNEL);
         if (mediaTransferService != null) mediaTransferService.close();
     }
 
@@ -83,6 +93,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (!player.isOnline()) return;
             sendSnapshot(player);
+            activeDiscs.values().forEach(audio -> sendAudioStart(player, audio));
             if (getConfig().getBoolean("transitions.enabled", true)
                     && getConfig().getBoolean("transitions.join", true)) {
                 sendTransition(player, "BIENVENIDO A AETHERIUM");
@@ -92,6 +103,81 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     public void syncAllPlayers() {
         for (Player player : Bukkit.getOnlinePlayers()) sendSnapshot(player);
+    }
+
+    @EventHandler
+    public void onOfficialDiscUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+        var item = event.getItem();
+        String assetId = mediaLibrary.getOfficialAssetId(item);
+        String serial = mediaLibrary.getOfficialSerial(item);
+        if (assetId == null || serial == null) return;
+        MediaLibrary.Asset asset = mediaLibrary.get(assetId);
+        if (asset == null || !"audio".equals(asset.type())) return;
+
+        ActiveDisc active = activeDiscs.remove(serial);
+        if (active != null) {
+            sendAudioStop(active.eventId());
+            event.getPlayer().sendMessage(org.bukkit.ChatColor.GRAY + "[AETHERIUM] Disco detenido.");
+            return;
+        }
+
+        var location = event.getPlayer().getLocation();
+        ActiveDisc created = new ActiveDisc(serial, assetId, location.getWorld().getKey().toString(),
+                location.getX(), location.getY(), location.getZ(), System.currentTimeMillis());
+        activeDiscs.put(serial, created);
+        sendAudioStart(created);
+        event.getPlayer().sendMessage(org.bukkit.ChatColor.LIGHT_PURPLE + "[AETHERIUM] " + asset.title() + " está sonando cerca de ti.");
+    }
+
+    private String audioStartJson(ActiveDisc audio) {
+        return """
+                {"action":"start","eventId":"%s","assetId":"%s","world":"%s","x":%s,"y":%s,"z":%s,"startedAt":%s}
+                """.formatted(escapeJson(audio.eventId()), escapeJson(audio.assetId()), escapeJson(audio.world()),
+                audio.x(), audio.y(), audio.z(), audio.startedAt());
+    }
+
+    private void sendAudioStart(ActiveDisc audio) {
+        sendAudioPacket(audioStartJson(audio));
+    }
+
+    private void sendAudioStart(Player player, ActiveDisc audio) {
+        sendAudioPacket(player, audioStartJson(audio));
+    }
+
+    private void sendAudioStop(String eventId) {
+        String json = """
+                {"action":"stop","eventId":"%s"}
+                """.formatted(escapeJson(eventId));
+        sendAudioPacket(json);
+    }
+
+    private void sendAudioPacket(String json) {
+        byte[] packet = encodeAudioPacket(json);
+        if (packet == null) return;
+        for (Player player : Bukkit.getOnlinePlayers()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+    }
+
+    private void sendAudioPacket(Player player, String json) {
+        byte[] packet = encodeAudioPacket(json);
+        if (packet != null && player.isOnline()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+    }
+
+    private byte[] encodeAudioPacket(String json) {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        if (body.length > 8192) return null;
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            writeVarInt(out, body.length);
+            out.write(body);
+            return bytes.toByteArray();
+        } catch (IOException ex) {
+            getLogger().warning("Could not encode HoloMedia audio event: " + ex.getMessage());
+            return null;
+        }
     }
 
     /** Sends a transition caption only to the player who is travelling. */
@@ -160,13 +246,15 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
             for (String id : section.getKeys(false)) {
                 String base = "displays." + id;
                 String world = getConfig().getString(base + ".world", "");
+                World bukkitWorld = Bukkit.getWorld(world);
+                String dimensionKey = bukkitWorld == null ? world : bukkitWorld.getKey().toString();
                 String type = getConfig().getString(base + ".type", "unset");
                 String source = getConfig().getString(base + ".source", "");
                 if (world.isBlank() || !type.matches("image|video|youtube|audio|external")) continue;
                 if (!first) json.append(',');
                 first = false;
                 json.append("{\"id\":\"").append(escapeJson(id)).append("\",")
-                    .append("\"world\":\"").append(escapeJson(world)).append("\",")
+                    .append("\"world\":\"").append(escapeJson(dimensionKey)).append("\",")
                     .append("\"x\":").append(getConfig().getDouble(base + ".x")).append(',')
                     .append("\"y\":").append(getConfig().getDouble(base + ".y")).append(',')
                     .append("\"z\":").append(getConfig().getDouble(base + ".z")).append(',')
@@ -177,7 +265,11 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                     .append("\"pitch\":").append(getConfig().getDouble(base + ".pitch", 0.0)).append(',')
                     .append("\"billboard\":").append(getConfig().getBoolean(base + ".billboard", true)).append(',')
                     .append("\"type\":\"").append(escapeJson(type)).append("\",")
-                    .append("\"source\":\"").append(escapeJson(source)).append("\"}");
+                    .append("\"source\":\"").append(escapeJson(source)).append("\",")
+                    .append("\"audioElapsedMs\":").append(type.equals("audio")
+                            && getConfig().getLong(base + ".audio-start-ms", 0L) > 0L
+                            ? Math.max(0L, System.currentTimeMillis() - getConfig().getLong(base + ".audio-start-ms")) : 0L)
+                    .append('}');
             }
         }
         json.append(']');
@@ -221,13 +313,35 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         return result.toString();
     }
 
+    /**
+     * Refreshes each online client's dimension-key mapping after a teleport.
+     * This is deliberately independent of the optional transition-overlay setting.
+     */
+    @EventHandler
+    public void onPlayerTeleportSync(PlayerTeleportEvent event) {
+        Player player = event.getPlayer();
+        Location destination = event.getTo();
+        if (destination == null) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!player.isOnline()) return;
+            Location arrived = player.getLocation();
+            if (arrived.getWorld() == null || destination.getWorld() == null
+                    || !arrived.getWorld().equals(destination.getWorld())
+                    || arrived.distanceSquared(destination) > 16.0) return;
+            sendSnapshot(player);
+        });
+    }
+
     @EventHandler
     public void onWorldLoad(WorldLoadEvent event) {
         var section = getConfig().getConfigurationSection("displays");
-        if (section == null) return;
-        for (String id : section.getKeys(false)) {
-            if (event.getWorld().getName().equals(getConfig().getString("displays." + id + ".world"))) ensureAnchor(id);
+        if (section != null) {
+            for (String id : section.getKeys(false)) {
+                if (event.getWorld().getName().equals(getConfig().getString("displays." + id + ".world"))) ensureAnchor(id);
+            }
         }
+        // Re-resolve Bukkit world names to canonical Minecraft dimension keys for clients already online.
+        Bukkit.getScheduler().runTask(this, this::syncAllPlayers);
     }
 
     public void ensureAnchor(String id) {
