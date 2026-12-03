@@ -44,7 +44,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | transition <mensaje>|on|off|status|teleports <on|off>|world-change <on|off>|join <on|off> | library list | library add <id> <tipo> <archivo> | prize <id> <disc|painting> | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -68,7 +68,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                     info(sender, "Transiciones automáticas " + (args[1].equalsIgnoreCase("on") ? "activadas." : "desactivadas."));
                     return true;
                 }
-                if (args.length == 3 && (args[1].equalsIgnoreCase("teleports") || args[1].equalsIgnoreCase("world-change"))
+                if (args.length == 3 && (args[1].equalsIgnoreCase("teleports") || args[1].equalsIgnoreCase("world-change") || args[1].equalsIgnoreCase("join"))
                         && (args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("off"))) {
                     plugin.getConfig().set("transitions." + args[1].toLowerCase(Locale.ROOT), args[2].equalsIgnoreCase("on"));
                     plugin.saveConfig();
