@@ -101,18 +101,22 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 String display = args[1].toLowerCase(Locale.ROOT);
                 if (!plugin.getConfig().contains("displays." + display)) { info(sender, "No existe esa pantalla."); return true; }
                 var asset = plugin.mediaLibrary().get(args[2]);
-                if (asset == null || asset.publicUrl() == null || asset.publicUrl().isBlank()) {
-                    info(sender, "El recurso no existe o no tiene URL pública. Usa /hm library url <id> <https-url>.");
+                if (asset == null) {
+                    info(sender, "El recurso no existe en la biblioteca oficial.");
+                    return true;
+                }
+                if (asset.type().equals("audio")) {
+                    info(sender, "La asignación de audio a hologramas llegará con el reproductor sincronizado; por ahora usa discos oficiales.");
                     return true;
                 }
                 String displayType = asset.type().equals("gif") ? "image" : asset.type();
                 plugin.getConfig().set("displays." + display + ".type", displayType);
-                plugin.getConfig().set("displays." + display + ".source", asset.publicUrl());
+                plugin.getConfig().set("displays." + display + ".source", "aetherium://asset/" + asset.id());
                 plugin.getConfig().set("displays." + display + ".asset-id", asset.id());
                 plugin.saveConfig();
                 plugin.ensureAnchor(display);
                 plugin.syncAllPlayers();
-                info(sender, "Recurso oficial " + asset.id() + " asignado a " + display + " y sincronizado con clientes compatibles.");
+                info(sender, "Recurso oficial " + asset.id() + " asignado a " + display + ". El servidor lo distribuirá directamente a los clientes Fabric compatibles.");
             }
             case "prize" -> {
                 if (!(sender instanceof Player player) || args.length != 3) { info(sender, "Uso: /hm prize <id> <disc|painting> (en juego)"); return true; }
