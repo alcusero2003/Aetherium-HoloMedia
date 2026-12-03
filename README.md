@@ -1,47 +1,50 @@
 # Aetherium HoloMedia
 
-Multimedia hologram and display system for AETHERIUM on Paper 1.21.4 / Java 21.
-
-## Scope
-
-- Floating text holograms with formatting, animation and interaction.
-- Image and animated-image displays, subject to supported formats and resource limits.
-- Configurable 2D/3D display surfaces placed in the Minecraft world.
-- Server-authoritative placement, permissions, schedules and playback state.
-- Integration point for the existing AetheriumGUIBridge and Architect Control Center.
-- Optional client companion for advanced multimedia rendering.
-
-## Media sources
-
-- Local/server-hosted media and HTTPS media URLs.
-- YouTube links are accepted as source references, but in-world playback must use a compliant official embedded-player integration. The implementation must not download, extract, proxy, or strip audio/video from YouTube.
-- If an official in-game embed cannot be implemented reliably or within YouTube's terms, provide a safe open-in-browser fallback and clearly indicate that limitation.
+Paper plugin for AETHERIUM's server-authoritative floating media displays.
 
 ## Compatibility
+- Minecraft / Paper 1.21.4
+- Java 21
+- Optional companion: [Aetherium HoloMedia Client](https://github.com/alcusero2003/Aetherium-HoloMedia-Client)
+- GUI integration: existing AetheriumGUIBridge repository
 
-- Minecraft server: Paper 1.21.4
-- Java: 21
-- Client companion: optional Fabric mod; vanilla clients retain supported text/basic hologram functionality.
+## Current implementation
+- Persistent display anchors using invisible Bukkit TextDisplay entities.
+- Server-to-client display snapshots on the `aetherium:holomedia_sync` plugin channel.
+- HTTPS source validation and supported YouTube host allowlist.
+- Per-display width, height, world position, vertical offset, yaw, pitch and camera-facing mode.
+- Guided creation, editing, positioning, orientation and height wizards.
+- Build JARs are published as GitHub Release assets to avoid relying on Actions artifact storage.
 
-## Planned commands
+## Commands
+- `/holomedia help` or `/hm help`
+- `/hm panel` — open the AetheriumGUIBridge HoloMedia panel
+- `/hm status` — show registry status
+- `/hm wizard create` — create a display and set its source
+- `/hm wizard edit` — change an existing display's source/type
+- `/hm wizard size` — set width and height (0.25–16 blocks)
+- `/hm wizard position` — set the display's world and center position
+- `/hm wizard orientation` — set yaw and pitch; switches off camera-facing mode
+- `/hm wizard height` — apply a vertical offset (-16 to 16 blocks)
+- `/hm create <id>` — create an empty display at your position
+- `/hm set <id> <image|video|youtube|audio> <https-url>` — set a source
+- `/hm size <id> <width> <height>`
+- `/hm remove <id>`
+- `/hm list`
+- `/hm reload`
 
-- `/holomedia` — help and status
-- `/holomedia create <id>`
-- `/holomedia edit <id>`
-- `/holomedia remove <id>`
-- `/holomedia reload`
+Administration requires `holomedia.admin`. IDs may contain letters, numbers, underscores and hyphens (up to 32 characters).
 
-Exact command permissions and syntax will be finalized during implementation.
+## Client compatibility and media status
+- Paper owns permissions, display definitions and placement.
+- The optional Fabric companion currently downloads and renders static PNG/JPEG images in world space.
+- Vanilla clients do not render arbitrary remote images or video; they can only use capabilities available to the server/client vanilla UI.
+- GIF animation, video playback, audio playback and in-world YouTube embedding are not claimed as implemented yet.
+- YouTube URLs are references only until a compliant official embedded-player integration is available. Never download/extract YouTube streams or bypass ads/player restrictions.
 
-## Design principles
+## Download
+Use the latest successful GitHub Release asset:
+https://github.com/alcusero2003/Aetherium-HoloMedia/releases
 
-1. Paper remains authoritative for permissions, locations and synchronization.
-2. Media playback must be opt-in and resource-bounded.
-3. Cache media safely; validate HTTPS sources and file types.
-4. Never force-download large media to clients without consent.
-5. Keep the plugin independent from the client mod and connect through a versioned protocol.
-6. Do not modify Genesis 1 or Genesis 2.
-
-## Status
-
-Repository initialized. Implementation, protocol design, dependency selection and build verification are pending.
+## Build
+Run `gradle clean build` with Java 21. GitHub Actions publishes the Paper JAR as a Release asset after successful pushes to `main`.
