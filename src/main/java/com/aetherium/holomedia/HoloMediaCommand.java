@@ -42,7 +42,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | wizard <create|edit|size|position|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | wizard <create|edit|size|position|orientation|height|remove> | orientation <id> <yaw> <pitch> | height <id> <offset> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -65,7 +65,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
             }
             case "wizard" -> {
                 if (!(sender instanceof Player player)) { info(sender, "El asistente debe ejecutarlo un jugador."); return true; }
-                if (args.length != 2 || !Set.of("create", "edit", "size", "position", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
+                if (args.length != 2 || !Set.of("create", "edit", "size", "position", "orientation", "height", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
                     info(sender, "Uso: /hm wizard <create|edit|size|remove>"); return true;
                 }
                 startWizard(player, args[1].toLowerCase(Locale.ROOT));
@@ -116,7 +116,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     }
 
     private void startWizard(Player player, String mode) {
-        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : mode.equals("size") ? "size-id" : mode.equals("position") ? "position-id" : "remove-id";
+        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : mode.equals("size") ? "size-id" : mode.equals("position") ? "position-id" : mode.equals("orientation") ? "orientation-id" : mode.equals("height") ? "height-id" : "remove-id";
         WizardSession session = new WizardSession(mode, firstStep);
         sessions.put(player.getUniqueId(), session);
         player.closeInventory();
@@ -124,6 +124,8 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         else if (mode.equals("edit")) info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres configurar.");
         else if (mode.equals("size")) info(player, "ASISTENTE DE TAMAÑO · Escribe el ID de la pantalla cuyo tamaño global quieres cambiar.");
         else if (mode.equals("position")) info(player, "ASISTENTE DE POSICIÓN · Escribe el ID de la pantalla que quieres mover.");
+        else if (mode.equals("orientation")) info(player, "ASISTENTE DE ORIENTACIÓN · Escribe el ID de la pantalla que quieres orientar.");
+        else if (mode.equals("height")) info(player, "AJUSTE DE ALTURA · Escribe el ID de la pantalla que quieres ajustar.");
         else info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres eliminar.");
     }
 
@@ -150,7 +152,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (plugin.getConfig().contains("displays." + session.id)) { info(player, "Ese ID ya existe. Escribe otro."); return; }
                 askType(player, session);
             }
-            case "edit-id", "size-id", "position-id", "remove-id" -> {
+            case "edit-id", "size-id", "position-id", "orientation-id", "height-id", "remove-id" -> {
                 if (!validId(input) || !plugin.getConfig().contains("displays." + input.toLowerCase(Locale.ROOT))) {
                     info(player, "No encuentro esa pantalla. Comprueba el ID e inténtalo otra vez."); return;
                 }
@@ -161,6 +163,12 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 } else if (session.step.equals("position-id")) {
                     session.step = "position-confirm";
                     info(player, "Colócate exactamente donde debe quedar el centro del holograma (en el mundo y altura deseados) y escribe AQUÍ. Escribe cancelar para salir.");
+                } else if (session.step.equals("orientation-id")) {
+                    session.step = "yaw";
+                    info(player, "Introduce la orientación horizontal YAW en grados (-180 a 180). 0 = norte del mundo; 90 = este.");
+                } else if (session.step.equals("height-id")) {
+                    session.step = "y-offset";
+                    info(player, "Introduce el ajuste vertical en bloques (-16 a 16). Ejemplo: 0.25 sube un cuarto de bloque; -0.25 baja.");
                 } else if (session.step.equals("size-id")) {
                     session.step = "width";
                     info(player, "Introduce el ANCHO en bloques (0.25 a 16). Ejemplo: 4");
@@ -181,6 +189,41 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 plugin.syncAllPlayers();
                 info(player, "Posición global de " + session.id + " actualizada en " + target.getWorld().getName() + " (" + String.format(Locale.ROOT, "%.2f, %.2f, %.2f", target.getX(), target.getY(), target.getZ()) + "). Clientes compatibles sincronizados.");
                 sessions.remove(player.getUniqueId());
+            }
+            case "yaw" -> {
+                try {
+                    double yaw = Double.parseDouble(input);
+                    if (!Double.isFinite(yaw) || yaw < -180 || yaw > 180) throw new NumberFormatException();
+                    session.width = yaw;
+                    session.step = "pitch";
+                    info(player, "Yaw guardado provisionalmente. Introduce la inclinación PITCH (-90 a 90). 0 = vertical; positivo inclina hacia abajo.");
+                } catch (NumberFormatException ex) { info(player, "Yaw inválido. Usa un número entre -180 y 180."); }
+            }
+            case "pitch" -> {
+                try {
+                    double pitch = Double.parseDouble(input);
+                    if (!Double.isFinite(pitch) || pitch < -90 || pitch > 90) throw new NumberFormatException();
+                    String path = "displays." + session.id;
+                    plugin.getConfig().set(path + ".yaw", session.width);
+                    plugin.getConfig().set(path + ".pitch", pitch);
+                    plugin.getConfig().set(path + ".billboard", false);
+                    plugin.saveConfig();
+                    plugin.syncAllPlayers();
+                    info(player, "Orientación fija aplicada a " + session.id + ": yaw " + session.width + "°, pitch " + pitch + "°. El panel ya no seguirá la cámara.");
+                    sessions.remove(player.getUniqueId());
+                } catch (NumberFormatException ex) { info(player, "Pitch inválido. Usa un número entre -90 y 90."); }
+            }
+            case "y-offset" -> {
+                try {
+                    double offset = Double.parseDouble(input);
+                    if (!Double.isFinite(offset) || offset < -16 || offset > 16) throw new NumberFormatException();
+                    String path = "displays." + session.id;
+                    plugin.getConfig().set(path + ".y-offset", offset);
+                    plugin.saveConfig();
+                    plugin.syncAllPlayers();
+                    info(player, "Altura fina aplicada a " + session.id + ": " + (offset >= 0 ? "+" : "") + offset + " bloques respecto a su posición base.");
+                    sessions.remove(player.getUniqueId());
+                } catch (NumberFormatException ex) { info(player, "Ajuste inválido. Usa un número entre -16 y 16."); }
             }
             case "width" -> {
                 try {
@@ -239,6 +282,10 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         plugin.getConfig().set(path + ".z", l.getZ());
         plugin.getConfig().set(path + ".width", 3.0);
         plugin.getConfig().set(path + ".height", 2.0);
+        plugin.getConfig().set(path + ".y-offset", 0.0);
+        plugin.getConfig().set(path + ".yaw", 0.0);
+        plugin.getConfig().set(path + ".pitch", 0.0);
+        plugin.getConfig().set(path + ".billboard", true);
         plugin.getConfig().set(path + ".type", type);
         plugin.getConfig().set(path + ".source", source);
         plugin.saveConfig();
