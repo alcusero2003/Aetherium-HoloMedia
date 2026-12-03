@@ -22,6 +22,7 @@ Paper plugin for AETHERIUM's server-authoritative floating media displays.
 - `/hm transition status|on|off` — inspect or toggle automatic transitions
 - `/hm transition teleports <on|off>` — toggle portal, TPA and long-distance teleport overlays
 - `/hm transition world-change <on|off>` — toggle dimension/world transition overlays
+- `/hm transition join <on|off>` — toggle the welcome transition after a player joins
 - `/hm transition <message>` — broadcast a transition announcement to Fabric clients
 - `/hm library list` — list Architect-owned media assets
 - `/hm library add <id> <audio|image|gif|video> <filename>` — register a file already copied into the matching server media folder
@@ -50,7 +51,7 @@ Administration requires `holomedia.admin`. IDs may contain letters, numbers, und
 - YouTube links open through the official YouTube URL in the player's browser; no stream extraction, downloading, ad bypass or embed restriction circumvention is performed.
 - The server media library stores Architect-owned files under `plugins/AetheriumHoloMedia/media/` in `audio`, `images`, `gifs` and `videos`. Copy a file into the matching folder, then register it with `/hm library add`. This is a server catalogue, not yet a client delivery/sync service.
 - Official prize items carry persistent metadata and a unique serial value, but global serial tracking, anti-duplication enforcement and player-to-player trading validation still need implementation.
-- Transition overlays are sent per player on teleport/world change and can be manually broadcast. Their percentage is visual animation, not actual chunk-loading progress; the overlay renders after the Fabric HUD is available and does not replace the earliest vanilla loading screen.
+- Transition overlays are sent per player after joining (40 ticks after join), teleporting or changing worlds, and can be manually broadcast. Their percentage is visual animation, not actual chunk-loading progress; the overlay renders after the Fabric HUD is available and does not replace the earliest vanilla loading screen.
 
 ## Download
 Use the latest successful GitHub Release asset:
