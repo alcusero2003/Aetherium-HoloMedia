@@ -93,7 +93,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (!player.isOnline()) return;
             sendSnapshot(player);
-            activeDiscs.values().forEach(this::sendAudioStart);
+            activeDiscs.values().forEach(audio -> sendAudioStart(player, audio));
             if (getConfig().getBoolean("transitions.enabled", true)
                     && getConfig().getBoolean("transitions.join", true)) {
                 sendTransition(player, "BIENVENIDO A AETHERIUM");
@@ -132,12 +132,19 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         event.getPlayer().sendMessage(org.bukkit.ChatColor.LIGHT_PURPLE + "[AETHERIUM] " + asset.title() + " está sonando cerca de ti.");
     }
 
-    private void sendAudioStart(ActiveDisc audio) {
-        String json = """
+    private String audioStartJson(ActiveDisc audio) {
+        return """
                 {"action":"start","eventId":"%s","assetId":"%s","world":"%s","x":%s,"y":%s,"z":%s,"startedAt":%s}
                 """.formatted(escapeJson(audio.eventId()), escapeJson(audio.assetId()), escapeJson(audio.world()),
                 audio.x(), audio.y(), audio.z(), audio.startedAt());
-        sendAudioPacket(json);
+    }
+
+    private void sendAudioStart(ActiveDisc audio) {
+        sendAudioPacket(audioStartJson(audio));
+    }
+
+    private void sendAudioStart(Player player, ActiveDisc audio) {
+        sendAudioPacket(player, audioStartJson(audio));
     }
 
     private void sendAudioStop(String eventId) {
@@ -148,17 +155,28 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     }
 
     private void sendAudioPacket(String json) {
+        byte[] packet = encodeAudioPacket(json);
+        if (packet == null) return;
+        for (Player player : Bukkit.getOnlinePlayers()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+    }
+
+    private void sendAudioPacket(Player player, String json) {
+        byte[] packet = encodeAudioPacket(json);
+        if (packet != null && player.isOnline()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+    }
+
+    private byte[] encodeAudioPacket(String json) {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
-        if (body.length > 8192) return;
+        if (body.length > 8192) return null;
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(bytes);
             writeVarInt(out, body.length);
             out.write(body);
-            byte[] packet = bytes.toByteArray();
-            for (Player player : Bukkit.getOnlinePlayers()) player.sendPluginMessage(this, AUDIO_CHANNEL, packet);
+            return bytes.toByteArray();
         } catch (IOException ex) {
-            getLogger().warning("Could not send HoloMedia audio event: " + ex.getMessage());
+            getLogger().warning("Could not encode HoloMedia audio event: " + ex.getMessage());
+            return null;
         }
     }
 
