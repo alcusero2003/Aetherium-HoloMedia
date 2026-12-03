@@ -108,14 +108,17 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         Location to = event.getTo();
         if (to == null) return;
         boolean worldChange = !from.getWorld().equals(to.getWorld());
+        boolean showWorldChange = worldChange && getConfig().getBoolean("transitions.world-change", true);
         double distanceSquared = worldChange ? Double.MAX_VALUE : from.distanceSquared(to);
         boolean portal = switch (event.getCause()) {
             case NETHER_PORTAL, END_PORTAL, END_GATEWAY -> true;
             default -> false;
         };
         boolean pluginTeleport = event.getCause() == PlayerTeleportEvent.TeleportCause.PLUGIN;
-        if (!worldChange && !portal && !pluginTeleport && distanceSquared < 24.0 * 24.0) return;
-        String caption = worldChange ? "ABRIENDO CAMINO A OTRO MUNDO"
+        boolean showTeleport = getConfig().getBoolean("transitions.teleports", true)
+                && (portal || pluginTeleport || (!worldChange && distanceSquared >= 24.0 * 24.0));
+        if (!showWorldChange && !showTeleport) return;
+        String caption = showWorldChange ? "ABRIENDO CAMINO A OTRO MUNDO"
                 : portal ? "ATRAVESANDO EL PORTAL" : "TRASPASANDO EL VELO";
         sendTransition(event.getPlayer(), caption);
     }
