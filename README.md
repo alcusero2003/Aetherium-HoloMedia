@@ -19,6 +19,13 @@ Paper plugin for AETHERIUM's server-authoritative floating media displays.
 ## Commands
 - `/holomedia help` or `/hm help`
 - `/hm panel` — open the AetheriumGUIBridge HoloMedia panel
+- `/hm transition status|on|off` — inspect or toggle automatic transitions
+- `/hm transition teleports <on|off>` — toggle portal, TPA and long-distance teleport overlays
+- `/hm transition world-change <on|off>` — toggle dimension/world transition overlays
+- `/hm transition <message>` — broadcast a transition announcement to Fabric clients
+- `/hm library list` — list Architect-owned media assets
+- `/hm library add <id> <audio|image|gif|video> <filename>` — register a file already copied into the matching server media folder
+- `/hm prize <id> <disc|painting>` — issue an official collectible to yourself
 - `/hm status` — show registry status
 - `/hm wizard create` — create a display and set its source
 - `/hm wizard edit` — change an existing display's source/type
@@ -39,8 +46,11 @@ Administration requires `holomedia.admin`. IDs may contain letters, numbers, und
 - Paper owns permissions, display definitions and placement.
 - The optional Fabric companion currently downloads and renders static PNG/JPEG images in world space.
 - Vanilla clients do not render arbitrary remote images or video; they can only use capabilities available to the server/client vanilla UI.
-- GIF animation, video playback, audio playback and in-world YouTube embedding are not claimed as implemented yet.
-- YouTube URLs are references only until a compliant official embedded-player integration is available. Never download/extract YouTube streams or bypass ads/player restrictions.
+- The Fabric companion supports PNG/JPEG, animated GIF and direct MP4 video (video-only; MP4 audio is not decoded). YouTube and standalone audio use the external-player fallback. Synchronized in-world audio/video playback and a shared server media download service are not implemented yet.
+- YouTube links open through the official YouTube URL in the player's browser; no stream extraction, downloading, ad bypass or embed restriction circumvention is performed.
+- The server media library stores Architect-owned files under `plugins/AetheriumHoloMedia/media/` in `audio`, `images`, `gifs` and `videos`. Copy a file into the matching folder, then register it with `/hm library add`. This is a server catalogue, not yet a client delivery/sync service.
+- Official prize items carry persistent metadata and a unique serial value, but global serial tracking, anti-duplication enforcement and player-to-player trading validation still need implementation.
+- Transition overlays are sent per player on teleport/world change and can be manually broadcast. Their percentage is visual animation, not actual chunk-loading progress; the overlay renders after the Fabric HUD is available and does not replace the earliest vanilla loading screen.
 
 ## Download
 Use the latest successful GitHub Release asset:
