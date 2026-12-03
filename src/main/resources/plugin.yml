@@ -1,0 +1,15 @@
+name: AetheriumHoloMedia
+version: '${version}'
+main: com.aetherium.holomedia.HoloMediaPlugin
+api-version: '1.21'
+author: AETHERIUM
+ description: Multimedia display registry and hologram foundation for AETHERIUM.
+commands:
+  holomedia:
+    description: Manage AETHERIUM HoloMedia displays.
+    usage: /holomedia <help|status|create|set|remove|list|reload>
+    aliases: [hm]
+permissions:
+  holomedia.admin:
+    description: Manage HoloMedia displays.
+    default: op
