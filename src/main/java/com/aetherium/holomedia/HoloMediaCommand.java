@@ -29,6 +29,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
         private String step;
         private String id;
         private String type;
+        private double width;
         private WizardSession(String mode, String step) { this.mode = mode; this.step = step; }
     }
 
@@ -165,7 +166,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 try {
                     double width = Double.parseDouble(input);
                     if (!Double.isFinite(width) || width < 0.25 || width > 16) throw new NumberFormatException();
-                    plugin.getConfig().set("displays." + session.id + ".width", width);
+                    session.width = width;
                     session.step = "height";
                     info(player, "Ancho guardado provisionalmente. Introduce el ALTO en bloques (0.25 a 16). Ejemplo: 2");
                 } catch (NumberFormatException ex) { info(player, "Ancho inválido. Introduce un número entre 0.25 y 16."); }
@@ -174,6 +175,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 try {
                     double height = Double.parseDouble(input);
                     if (!Double.isFinite(height) || height < 0.25 || height > 16) throw new NumberFormatException();
+                    plugin.getConfig().set("displays." + session.id + ".width", session.width);
                     plugin.getConfig().set("displays." + session.id + ".height", height);
                     plugin.saveConfig();
                     plugin.syncAllPlayers();
