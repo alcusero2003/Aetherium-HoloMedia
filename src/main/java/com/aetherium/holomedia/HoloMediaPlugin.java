@@ -24,12 +24,14 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
     public static final String TRANSITION_CHANNEL = "aetherium:holomedia_transition";
     private MediaLibrary mediaLibrary;
+    private MediaTransferService mediaTransferService;
     public MediaLibrary mediaLibrary() { return mediaLibrary; }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         mediaLibrary = new MediaLibrary(this);
+        mediaTransferService = new MediaTransferService(this);
         var command = getCommand("holomedia");
         if (command == null) {
             getLogger().severe("Command 'holomedia' is missing from plugin.yml; disabling.");
@@ -42,6 +44,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(executor, this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
+        getServer().getMessenger().registerIncomingPluginChannel(this, SYNC_CHANNEL, mediaTransferService);
         getServer().getMessenger().registerOutgoingPluginChannel(this, TRANSITION_CHANNEL);
         getConfig().addDefault("transitions.enabled", true);
         getConfig().addDefault("transitions.teleports", true);
@@ -57,8 +60,10 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        getServer().getMessenger().unregisterIncomingPluginChannel(this, SYNC_CHANNEL, mediaTransferService);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, TRANSITION_CHANNEL);
+        if (mediaTransferService != null) mediaTransferService.close();
     }
 
     public void reloadSettings() { reloadConfig(); restoreLoadedAnchors(); syncAllPlayers(); }
