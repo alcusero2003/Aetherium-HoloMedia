@@ -1,19 +1,26 @@
 package com.aetherium.holomedia;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class HoloMediaPlugin extends JavaPlugin implements Listener {
     public static final String ANCHOR_TAG = "aetherium_holomedia_anchor";
+    public static final String SYNC_CHANNEL = "aetherium:holomedia_sync";
 
     @Override
     public void onEnable() {
@@ -27,21 +34,96 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         command.setExecutor(new HoloMediaCommand(this));
         command.setTabCompleter(new HoloMediaTabCompleter(this));
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, SYNC_CHANNEL);
         Bukkit.getScheduler().runTask(this, this::restoreLoadedAnchors);
         var displays = getConfig().getConfigurationSection("displays");
         int count = displays == null ? 0 : displays.getKeys(false).size();
         getLogger().info("Aetherium HoloMedia enabled. Display registry loaded: " + count);
     }
 
-    public void reloadSettings() {
-        reloadConfig();
-        restoreLoadedAnchors();
+    @Override
+    public void onDisable() {
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, SYNC_CHANNEL);
     }
+
+    public void reloadSettings() { reloadConfig(); restoreLoadedAnchors(); syncAllPlayers(); }
 
     private void restoreLoadedAnchors() {
         var section = getConfig().getConfigurationSection("displays");
         if (section == null) return;
         for (String id : section.getKeys(false)) ensureAnchor(id);
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTaskLater(this, () -> sendSnapshot(event.getPlayer()), 20L);
+    }
+
+    public void syncAllPlayers() {
+        for (Player player : Bukkit.getOnlinePlayers()) sendSnapshot(player);
+    }
+
+    public void sendSnapshot(Player player) {
+        var section = getConfig().getConfigurationSection("displays");
+        StringBuilder json = new StringBuilder("[");
+        if (section != null) {
+            boolean first = true;
+            for (String id : section.getKeys(false)) {
+                String base = "displays." + id;
+                String world = getConfig().getString(base + ".world", "");
+                String type = getConfig().getString(base + ".type", "unset");
+                String source = getConfig().getString(base + ".source", "");
+                if (world.isBlank() || !type.matches("image|video|youtube|audio")) continue;
+                if (!first) json.append(',');
+                first = false;
+                json.append("{\"id\":\"").append(escapeJson(id)).append("\",")
+                    .append("\"world\":\"").append(escapeJson(world)).append("\",")
+                    .append("\"x\":").append(getConfig().getDouble(base + ".x")).append(',')
+                    .append("\"y\":").append(getConfig().getDouble(base + ".y")).append(',')
+                    .append("\"z\":").append(getConfig().getDouble(base + ".z")).append(',')
+                    .append("\"type\":\"").append(escapeJson(type)).append("\",")
+                    .append("\"source\":\"").append(escapeJson(source)).append("\"}");
+            }
+        }
+        json.append(']');
+        byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
+        if (body.length > 30000) {
+            getLogger().warning("HoloMedia snapshot too large; not sent to " + player.getName());
+            return;
+        }
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(bytes);
+            writeVarInt(out, body.length);
+            out.write(body);
+            player.sendPluginMessage(this, SYNC_CHANNEL, bytes.toByteArray());
+        } catch (IOException ex) {
+            getLogger().warning("Could not send HoloMedia snapshot: " + ex.getMessage());
+        }
+    }
+
+    private static void writeVarInt(DataOutputStream out, int value) throws IOException {
+        while ((value & -128) != 0) {
+            out.writeByte(value & 127 | 128);
+            value >>>= 7;
+        }
+        out.writeByte(value);
+    }
+
+    private static String escapeJson(String value) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '"' -> result.append("\\\"");
+                case '\\' -> result.append("\\\\");
+                case '\n' -> result.append("\\n");
+                case '\r' -> result.append("\\r");
+                case '\t' -> result.append("\\t");
+                default -> { if (ch < 32) result.append(String.format("\\u%04x", (int) ch)); else result.append(ch); }
+            }
+        }
+        return result.toString();
     }
 
     @EventHandler
@@ -53,7 +135,6 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Creates or repairs the invisible world-space anchor consumed by the optional Fabric renderer. */
     public void ensureAnchor(String id) {
         String path = "displays." + id;
         String worldName = getConfig().getString(path + ".world");
@@ -63,9 +144,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                 getConfig().getDouble(path + ".y"), getConfig().getDouble(path + ".z"));
         Entity existing = null;
         String rawUuid = getConfig().getString(path + ".anchor-uuid", "");
-        try {
-            if (!rawUuid.isBlank()) existing = Bukkit.getEntity(UUID.fromString(rawUuid));
-        } catch (IllegalArgumentException ignored) { }
+        try { if (!rawUuid.isBlank()) existing = Bukkit.getEntity(UUID.fromString(rawUuid)); }
+        catch (IllegalArgumentException ignored) { }
         if (existing instanceof TextDisplay display && display.getWorld().equals(world) && display.isValid()) {
             configureAnchor(display, id);
             return;
