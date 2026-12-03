@@ -12,6 +12,8 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -19,13 +21,14 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 
 /**
  * Server-authoritative media delivery over the existing Minecraft plugin channel.
- * The client requests an asset by catalogue ID; filesystem paths are never exposed.
+ * The client requests a catalogue ID; filesystem paths are never exposed.
  */
 public final class MediaTransferService implements PluginMessageListener, AutoCloseable {
     public static final String CHANNEL = HoloMediaPlugin.TRANSFER_CHANNEL;
     private static final int CHUNK_BYTES = 24 * 1024;
     private static final int MAX_ID_BYTES = 64;
     private static final long REQUEST_COOLDOWN_MS = 3000L;
+    private static final long SEND_TIMEOUT_SECONDS = 15L;
     private final HoloMediaPlugin plugin;
     private final Map<UUID, Long> lastRequest = new ConcurrentHashMap<>();
     private final Set<UUID> activeTransfers = ConcurrentHashMap.newKeySet();
@@ -34,7 +37,7 @@ public final class MediaTransferService implements PluginMessageListener, AutoCl
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
-        if (!CHANNEL.equals(channel) || message == null || message.length > 128) return;
+        if (!CHANNEL.equals(channel) || message == null || message.length > 128 || !player.isOnline()) return;
         String id;
         try {
             int[] cursor = {0};
@@ -51,9 +54,10 @@ public final class MediaTransferService implements PluginMessageListener, AutoCl
 
         MediaLibrary.Asset asset = plugin.mediaLibrary().get(id);
         if (asset == null) { activeTransfers.remove(player.getUniqueId()); return; }
-        Path file = plugin.mediaLibrary().getRoot().resolve(folder(asset.type())).resolve(asset.file()).normalize();
+        Path root = plugin.mediaLibrary().getRoot().toAbsolutePath().normalize();
+        Path file = root.resolve(folder(asset.type())).resolve(asset.file()).normalize();
         long limit = limit(asset.type());
-        if (!file.startsWith(plugin.mediaLibrary().getRoot()) || Files.isSymbolicLink(file)
+        if (!file.startsWith(root) || Files.isSymbolicLink(file) || Files.isSymbolicLink(file.getParent())
                 || !Files.isRegularFile(file)) {
             activeTransfers.remove(player.getUniqueId());
             return;
@@ -74,9 +78,13 @@ public final class MediaTransferService implements PluginMessageListener, AutoCl
                 while ((n = in.read(buffer)) != -1) sha.update(buffer, 0, n);
                 digest = HexFormat.of().formatHex(sha.digest());
             }
+
+            // Read off-thread, but send one packet at a time on the server thread.
+            // This bounds queued packet memory instead of scheduling thousands of tasks.
             try (InputStream in = Files.newInputStream(file)) {
                 byte[] buffer = new byte[CHUNK_BYTES];
                 for (int index = 0; index < total; index++) {
+                    if (!player.isOnline() || !plugin.isEnabled()) throw new IOException("Player disconnected or plugin disabled");
                     int expected = (int) Math.min(CHUNK_BYTES, size - (long) index * CHUNK_BYTES);
                     int offset = 0;
                     while (offset < expected) {
@@ -84,24 +92,41 @@ public final class MediaTransferService implements PluginMessageListener, AutoCl
                         if (n < 0) throw new IOException("Unexpected end of media file");
                         offset += n;
                     }
-                    byte[] chunk = java.util.Arrays.copyOf(buffer, expected);
-                    byte[] packet = encodeChunk(asset.id(), digest, index, total, size, chunk);
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (player.isOnline()) player.sendPluginMessage(plugin, CHANNEL, packet);
-                    });
+                    byte[] packet = encodeChunk(asset.id(), digest, index, total, size,
+                            java.util.Arrays.copyOf(buffer, expected));
+                    sendOnServerThread(player, packet);
                 }
             }
         } catch (Exception ex) {
             plugin.getLogger().warning("Media transfer failed for " + asset.id() + ": " + ex.getMessage());
         } finally {
-            Bukkit.getScheduler().runTask(plugin, () -> activeTransfers.remove(player.getUniqueId()));
+            activeTransfers.remove(player.getUniqueId());
         }
+    }
+
+    private void sendOnServerThread(Player player, byte[] packet) throws Exception {
+        if (Bukkit.isPrimaryThread()) {
+            if (!player.isOnline()) throw new IOException("Player disconnected");
+            player.sendPluginMessage(plugin, CHANNEL, packet);
+            return;
+        }
+        CompletableFuture<Void> sent = new CompletableFuture<>();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+                if (!plugin.isEnabled() || !player.isOnline()) throw new IOException("Player disconnected");
+                player.sendPluginMessage(plugin, CHANNEL, packet);
+                sent.complete(null);
+            } catch (Throwable ex) {
+                sent.completeExceptionally(ex);
+            }
+        });
+        sent.get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
     private static byte[] encodeChunk(String id, String hash, int index, int total, long size, byte[] data) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(data.length + 128);
         DataOutputStream out = new DataOutputStream(bytes);
-        writeString(out, "chunk");
+        // Must match MediaChunkPayload.CODEC exactly: id, hash, index, total, size, byte array.
         writeString(out, id);
         writeString(out, hash);
         writeVarInt(out, index);
