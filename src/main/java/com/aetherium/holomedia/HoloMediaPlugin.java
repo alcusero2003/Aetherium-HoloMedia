@@ -168,7 +168,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                 if (!first) json.append(',');
                 first = false;
                 json.append("{\"id\":\"").append(escapeJson(id)).append("\",")
-                    .append("\"world\":\"").append(escapeJson(world)).append("\",")
+                    .append("\"world\":\"").append(escapeJson(dimensionKey)).append("\",")
                     .append("\"x\":").append(getConfig().getDouble(base + ".x")).append(',')
                     .append("\"y\":").append(getConfig().getDouble(base + ".y")).append(',')
                     .append("\"z\":").append(getConfig().getDouble(base + ".z")).append(',')
