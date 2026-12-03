@@ -137,7 +137,17 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         if (!showWorldChange && !showTeleport) return;
         String caption = showWorldChange ? "ABRIENDO CAMINO A OTRO MUNDO"
                 : portal ? "ATRAVESANDO EL PORTAL" : "TRASPASANDO EL VELO";
-        sendTransition(event.getPlayer(), caption);
+        Player traveller = event.getPlayer();
+        Location destination = to.clone();
+        // PlayerTeleportEvent fires before the move is committed. Verify arrival on the next tick
+        // so cancelled teleports never trigger a transition on the client.
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!traveller.isOnline() || destination.getWorld() == null) return;
+            Location arrived = traveller.getLocation();
+            if (arrived.getWorld() == null || !arrived.getWorld().equals(destination.getWorld())) return;
+            if (arrived.distanceSquared(destination) > 16.0) return;
+            sendTransition(traveller, caption);
+        });
     }
 
 
