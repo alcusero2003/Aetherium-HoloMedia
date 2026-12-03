@@ -17,7 +17,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** Server-owned media catalogue and authenticated collectible item factory. */
 public final class MediaLibrary {
-    public record Asset(String id, String type, String file, String title) {}
+    public record Asset(String id, String type, String file, String title, String publicUrl) {}
     private final HoloMediaPlugin plugin;
     private final Path root;
     private final YamlConfiguration catalogue = new YamlConfiguration();
@@ -52,10 +52,11 @@ public final class MediaLibrary {
                 String type = catalogue.getString("assets." + id + ".type", "");
                 String name = catalogue.getString("assets." + id + ".file", "");
                 String title = catalogue.getString("assets." + id + ".title", id);
+                String publicUrl = catalogue.getString("assets." + id + ".public-url", "");
                 if (!validId(id) || !validType(type) || !safeFile(type, name)) continue;
                 Path candidate = root.resolve(folder(type)).resolve(name).normalize();
                 if (!candidate.startsWith(root) || !Files.isRegularFile(candidate) || Files.isSymbolicLink(candidate)) continue;
-                assets.put(id, new Asset(id, type, name, title));
+                assets.put(id, new Asset(id, type, name, title, publicUrl));
             }
         } catch (Exception ex) {
             plugin.getLogger().severe("Could not load media library: " + ex.getMessage());
@@ -74,8 +75,34 @@ public final class MediaLibrary {
         catalogue.set("assets." + id + ".file", filename);
         catalogue.set("assets." + id + ".title", title == null || title.isBlank() ? id : title);
         catalogue.save(plugin.getDataFolder().toPath().resolve("media-library.yml").toFile());
-        assets.put(id, new Asset(id, type, filename, title == null || title.isBlank() ? id : title));
+        assets.put(id, new Asset(id, type, filename, title == null || title.isBlank() ? id : title, catalogue.getString("assets." + id + ".public-url", "")));
         return true;
+    }
+
+    public synchronized boolean setPublicUrl(String id, String rawUrl) throws IOException {
+        Asset asset = get(id);
+        if (asset == null || !validPublicUrl(rawUrl, asset.type())) return false;
+        String url = java.net.URI.create(rawUrl).toASCIIString();
+        catalogue.set("assets." + asset.id() + ".public-url", url);
+        catalogue.save(plugin.getDataFolder().toPath().resolve("media-library.yml").toFile());
+        assets.put(asset.id(), new Asset(asset.id(), asset.type(), asset.file(), asset.title(), url));
+        return true;
+    }
+
+    private static boolean validPublicUrl(String raw, String type) {
+        try {
+            java.net.URI uri = java.net.URI.create(raw);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || (uri.getPort() != -1 && uri.getPort() != 443)) return false;
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            return switch (type) {
+                case "audio" -> path.endsWith(".ogg") || path.endsWith(".mp3") || path.endsWith(".wav");
+                case "image" -> path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg");
+                case "gif" -> path.endsWith(".gif");
+                case "video" -> path.endsWith(".mp4");
+                default -> false;
+            };
+        } catch (IllegalArgumentException ex) { return false; }
     }
 
     public synchronized Asset get(String id) { return assets.get(id.toLowerCase(Locale.ROOT)); }
