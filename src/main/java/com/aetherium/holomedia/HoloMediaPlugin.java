@@ -14,10 +14,10 @@ public final class HoloMediaPlugin extends JavaPlugin {
         }
         command.setExecutor(new HoloMediaCommand(this));
         command.setTabCompleter(new HoloMediaTabCompleter(this));
-        getLogger().info("Aetherium HoloMedia enabled. Display registry loaded: " + getConfig().getConfigurationSection("displays").getKeys(false).size());
+        var displays = getConfig().getConfigurationSection("displays");
+        int count = displays == null ? 0 : displays.getKeys(false).size();
+        getLogger().info("Aetherium HoloMedia enabled. Display registry loaded: " + count);
     }
 
-    public void reloadSettings() {
-        reloadConfig();
-    }
+    public void reloadSettings() { reloadConfig(); }
 }
