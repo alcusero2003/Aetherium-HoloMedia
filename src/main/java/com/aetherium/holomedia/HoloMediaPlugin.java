@@ -83,6 +83,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
                     .append("\"x\":").append(getConfig().getDouble(base + ".x")).append(',')
                     .append("\"y\":").append(getConfig().getDouble(base + ".y")).append(',')
                     .append("\"z\":").append(getConfig().getDouble(base + ".z")).append(',')
+                    .append("\"width\":").append(getConfig().getDouble(base + ".width", 3.0)).append(',')
+                    .append("\"height\":").append(getConfig().getDouble(base + ".height", 2.0)).append(',')
                     .append("\"type\":\"").append(escapeJson(type)).append("\",")
                     .append("\"source\":\"").append(escapeJson(source)).append("\"}");
             }
