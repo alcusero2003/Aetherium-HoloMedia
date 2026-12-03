@@ -8,7 +8,7 @@ softdepend: [AetheriumGUIBridge]
 commands:
   holomedia:
     description: Manage AETHERIUM HoloMedia displays.
-    usage: /holomedia <panel|help|status|create|set|remove|list|reload>
+    usage: /holomedia <panel|wizard|help|status|create|set|remove|list|reload>
     aliases: [hm]
 permissions:
   holomedia.admin:
