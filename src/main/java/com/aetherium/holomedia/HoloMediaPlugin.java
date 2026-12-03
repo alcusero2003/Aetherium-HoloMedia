@@ -313,13 +313,35 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         return result.toString();
     }
 
+    /**
+     * Refreshes each online client's dimension-key mapping after a teleport.
+     * This is deliberately independent of the optional transition-overlay setting.
+     */
+    @EventHandler
+    public void onPlayerTeleportSync(PlayerTeleportEvent event) {
+        Player player = event.getPlayer();
+        Location destination = event.getTo();
+        if (destination == null) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!player.isOnline()) return;
+            Location arrived = player.getLocation();
+            if (arrived.getWorld() == null || destination.getWorld() == null
+                    || !arrived.getWorld().equals(destination.getWorld())
+                    || arrived.distanceSquared(destination) > 16.0) return;
+            sendSnapshot(player);
+        });
+    }
+
     @EventHandler
     public void onWorldLoad(WorldLoadEvent event) {
         var section = getConfig().getConfigurationSection("displays");
-        if (section == null) return;
-        for (String id : section.getKeys(false)) {
-            if (event.getWorld().getName().equals(getConfig().getString("displays." + id + ".world"))) ensureAnchor(id);
+        if (section != null) {
+            for (String id : section.getKeys(false)) {
+                if (event.getWorld().getName().equals(getConfig().getString("displays." + id + ".world"))) ensureAnchor(id);
+            }
         }
+        // Re-resolve Bukkit world names to canonical Minecraft dimension keys for clients already online.
+        Bukkit.getScheduler().runTask(this, this::syncAllPlayers);
     }
 
     public void ensureAnchor(String id) {
