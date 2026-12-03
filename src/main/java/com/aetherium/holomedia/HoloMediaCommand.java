@@ -41,7 +41,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm panel | wizard <create|edit|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
+            info(sender, "/hm panel | wizard <create|edit|size|remove> | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | size <id> <ancho> <alto> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -64,8 +64,8 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
             }
             case "wizard" -> {
                 if (!(sender instanceof Player player)) { info(sender, "El asistente debe ejecutarlo un jugador."); return true; }
-                if (args.length != 2 || !Set.of("create", "edit", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
-                    info(sender, "Uso: /hm wizard <create|edit|remove>"); return true;
+                if (args.length != 2 || !Set.of("create", "edit", "size", "remove").contains(args[1].toLowerCase(Locale.ROOT))) {
+                    info(sender, "Uso: /hm wizard <create|edit|size|remove>"); return true;
                 }
                 startWizard(player, args[1].toLowerCase(Locale.ROOT));
             }
@@ -115,12 +115,13 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
     }
 
     private void startWizard(Player player, String mode) {
-        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : "remove-id";
+        String firstStep = mode.equals("create") ? "id" : mode.equals("edit") ? "edit-id" : mode.equals("size") ? "size-id" : "remove-id";
         WizardSession session = new WizardSession(mode, firstStep);
         sessions.put(player.getUniqueId(), session);
         player.closeInventory();
         if (mode.equals("create")) info(player, "ASISTENTE · Escribe el identificador (ej. lobby_promo). Escribe cancelar para salir.");
         else if (mode.equals("edit")) info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres configurar.");
+        else if (mode.equals("size")) info(player, "ASISTENTE DE TAMAÑO · Escribe el ID de la pantalla cuyo tamaño global quieres cambiar.");
         else info(player, "ASISTENTE · Escribe el ID de la pantalla que quieres eliminar.");
     }
 
@@ -147,7 +148,7 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (plugin.getConfig().contains("displays." + session.id)) { info(player, "Ese ID ya existe. Escribe otro."); return; }
                 askType(player, session);
             }
-            case "edit-id", "remove-id" -> {
+            case "edit-id", "size-id", "remove-id" -> {
                 if (!validId(input) || !plugin.getConfig().contains("displays." + input.toLowerCase(Locale.ROOT))) {
                     info(player, "No encuentro esa pantalla. Comprueba el ID e inténtalo otra vez."); return;
                 }
@@ -155,7 +156,30 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 if (session.step.equals("remove-id")) {
                     removeDisplay(player, session.id);
                     sessions.remove(player.getUniqueId());
+                } else if (session.step.equals("size-id")) {
+                    session.step = "width";
+                    info(player, "Introduce el ANCHO en bloques (0.25 a 16). Ejemplo: 4");
                 } else askType(player, session);
+            }
+            case "width" -> {
+                try {
+                    double width = Double.parseDouble(input);
+                    if (!Double.isFinite(width) || width < 0.25 || width > 16) throw new NumberFormatException();
+                    plugin.getConfig().set("displays." + session.id + ".width", width);
+                    session.step = "height";
+                    info(player, "Ancho guardado provisionalmente. Introduce el ALTO en bloques (0.25 a 16). Ejemplo: 2");
+                } catch (NumberFormatException ex) { info(player, "Ancho inválido. Introduce un número entre 0.25 y 16."); }
+            }
+            case "height" -> {
+                try {
+                    double height = Double.parseDouble(input);
+                    if (!Double.isFinite(height) || height < 0.25 || height > 16) throw new NumberFormatException();
+                    plugin.getConfig().set("displays." + session.id + ".height", height);
+                    plugin.saveConfig();
+                    plugin.syncAllPlayers();
+                    info(player, "Tamaño global aplicado a " + session.id + ": " + plugin.getConfig().getDouble("displays." + session.id + ".width", 3.0) + " × " + height + " bloques. Todos los clientes compatibles recibieron la actualización.");
+                    sessions.remove(player.getUniqueId());
+                } catch (NumberFormatException ex) { info(player, "Alto inválido. Introduce un número entre 0.25 y 16."); }
             }
             case "type" -> {
                 String type = input.toLowerCase(Locale.ROOT);
