@@ -6,7 +6,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,9 +21,13 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build plugin
         run: gradle clean build
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Aetherium-HoloMedia-${{ github.sha }}
-          path: build/libs/*.jar
-          if-no-files-found: warn
+      - name: Publish JAR as a GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_SHA:0:7}"
+          gh release create "$TAG" build/libs/*.jar \
+            --target "$GITHUB_SHA" \
+            --title "Aetherium HoloMedia Paper ${GITHUB_SHA:0:7}" \
+            --notes "Automated Paper 1.21.4 / Java 21 plugin build. Commit: $GITHUB_SHA"
