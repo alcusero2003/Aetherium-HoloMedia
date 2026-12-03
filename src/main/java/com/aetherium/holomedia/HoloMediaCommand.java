@@ -25,7 +25,7 @@ public final class HoloMediaCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
-            info(sender, "/hm status | create <id> | set <id> <image|video|youtube|audio> <https-url> | remove <id> | list | reload");
+            info(sender, "/hm panel | status | create <id> | set <id> <image|video|youtube|audio> <https-url> | remove <id> | list | reload");
             return true;
         }
         if (args[0].equalsIgnoreCase("status")) {
@@ -36,6 +36,16 @@ public final class HoloMediaCommand implements CommandExecutor {
         }
         if (!sender.hasPermission("holomedia.admin")) { info(sender, "No tienes permiso para administrar HoloMedia."); return true; }
         switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "panel" -> {
+                if (!(sender instanceof Player player)) { info(sender, "El panel debe abrirlo un jugador."); return true; }
+                if (!plugin.getServer().getPluginManager().isPluginEnabled("AetheriumGUIBridge")
+                        || plugin.getServer().getPluginCommand("agui") == null) {
+                    info(sender, "AetheriumGUIBridge no está instalado o habilitado. Usa /hm help mientras tanto.");
+                    return true;
+                }
+                player.performCommand("agui holomedia");
+                info(sender, "Panel HoloMedia del Arquitecto abierto desde AetheriumGUIBridge.");
+            }
             case "create" -> {
                 if (!(sender instanceof Player player)) { info(sender, "Este comando debe ejecutarlo un jugador."); return true; }
                 if (args.length != 2 || !validId(args[1])) { info(sender, "Uso: /hm create <id> (a-z, 0-9, guion; 32 caracteres máx.)"); return true; }
