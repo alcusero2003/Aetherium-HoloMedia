@@ -150,8 +150,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         String rawUuid = getConfig().getString(path + ".anchor-uuid", "");
         try { if (!rawUuid.isBlank()) existing = Bukkit.getEntity(UUID.fromString(rawUuid)); }
         catch (IllegalArgumentException ignored) { }
-        if (existing instanceof TextDisplay display && display.getWorld().equals(world) && display.isValid()) {
-            if (display.getLocation().distanceSquared(location) > 0.0001) display.teleport(location);
+        if (existing instanceof TextDisplay display && display.isValid()) {
+            if (!display.getWorld().equals(world) || display.getLocation().distanceSquared(location) > 0.0001) display.teleport(location);
             configureAnchor(display, id);
             return;
         }
