@@ -25,7 +25,7 @@ public final class HoloMediaTabCompleter implements TabCompleter {
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("wizard")) return List.of("create", "edit", "remove", "size", "position", "orientation", "height")
                 .stream().filter(s -> s.startsWith(args[1].toLowerCase())).toList();
-        if (args.length == 3 && args[0].equalsIgnoreCase("set")) return List.of("image", "video", "youtube", "audio");
+        if (args.length == 3 && args[0].equalsIgnoreCase("set")) return List.of("image", "video", "youtube", "audio", "external");
         if (args.length == 2 && (args[0].equalsIgnoreCase("set") || args[0].equalsIgnoreCase("remove") || args[0].equalsIgnoreCase("size"))) {
             var section = plugin.getConfig().getConfigurationSection("displays");
             return section == null ? List.of() : section.getKeys(false).stream().toList();
