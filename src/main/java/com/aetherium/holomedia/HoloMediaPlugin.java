@@ -160,6 +160,8 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
             for (String id : section.getKeys(false)) {
                 String base = "displays." + id;
                 String world = getConfig().getString(base + ".world", "");
+                World bukkitWorld = Bukkit.getWorld(world);
+                String dimensionKey = bukkitWorld == null ? world : bukkitWorld.getKey().toString();
                 String type = getConfig().getString(base + ".type", "unset");
                 String source = getConfig().getString(base + ".source", "");
                 if (world.isBlank() || !type.matches("image|video|youtube|audio|external")) continue;
