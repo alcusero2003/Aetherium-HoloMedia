@@ -46,6 +46,7 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
         getConfig().addDefault("transitions.enabled", true);
         getConfig().addDefault("transitions.teleports", true);
         getConfig().addDefault("transitions.world-change", true);
+        getConfig().addDefault("transitions.join", true);
         getConfig().options().copyDefaults(true);
         saveConfig();
         Bukkit.getScheduler().runTask(this, this::restoreLoadedAnchors);
@@ -70,7 +71,15 @@ public final class HoloMediaPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        Bukkit.getScheduler().runTaskLater(this, () -> sendSnapshot(event.getPlayer()), 20L);
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            sendSnapshot(player);
+            if (getConfig().getBoolean("transitions.enabled", true)
+                    && getConfig().getBoolean("transitions.join", true)) {
+                sendTransition(player, "BIENVENIDO A AETHERIUM");
+            }
+        }, 40L);
     }
 
     public void syncAllPlayers() {
