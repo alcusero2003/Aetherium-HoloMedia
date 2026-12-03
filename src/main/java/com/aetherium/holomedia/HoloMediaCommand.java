@@ -109,6 +109,11 @@ public final class HoloMediaCommand implements CommandExecutor, Listener {
                 plugin.getConfig().set("displays." + display + ".type", displayType);
                 plugin.getConfig().set("displays." + display + ".source", "aetherium://asset/" + asset.id());
                 plugin.getConfig().set("displays." + display + ".asset-id", asset.id());
+                if (asset.type().equals("audio")) {
+                    plugin.getConfig().set("displays." + display + ".audio-start-ms", System.currentTimeMillis());
+                } else {
+                    plugin.getConfig().set("displays." + display + ".audio-start-ms", null);
+                }
                 plugin.saveConfig();
                 plugin.ensureAnchor(display);
                 plugin.syncAllPlayers();
