@@ -1,0 +1,2 @@
+# HoloMedia display registry. Entries are created with /holomedia create <id>.
+displays: {}
